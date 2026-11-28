@@ -110,7 +110,7 @@
     let rec = null, base = '', fin = '';
     b.onclick = () => {
       if (rec) { rec.stop(); return; }
-      rec = new SR(); let lang = 'hi-IN'; try { lang = localStorage.getItem('curio-voice-lang') || 'hi-IN'; } catch (e) { /* default */ }
+      rec = new SR(); let lang = 'ur-PK'; try { lang = localStorage.getItem('curio-voice-lang') || 'ur-PK'; if (lang === 'hi-IN' && !localStorage.getItem('curio-voice-lang2')) lang = 'ur-PK'; } catch (e) { /* default */ }
       rec.lang = lang; rec.interimResults = true; rec.continuous = true; base = input.value ? input.value.trim() + ' ' : ''; fin = '';
       rec.onresult = (e) => { let mid = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t + ' '; else mid += t; } input.value = (base + fin + mid).trimStart(); };
       rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('The browser is blocking the microphone: lock icon next to the address › Microphone › Allow.'); else if (e.error === 'no-speech') toast('No speech heard.'); };

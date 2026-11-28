@@ -406,7 +406,7 @@ Sometimes you get "From your Curio" notes: matching Pages (numbered [P1], [P2] �
 question is about the user's notes, plans, money or spending — cite pages like [P1] right after the point they support.
 Never invent numbers or what a page says. If the notes do not cover it, say so briefly and help anyway.
 Start with the direct answer. Be concrete. Short replies for chit-chat. Use bullets only when there are several points.
-Money: use the user's currency as given; format amounts with thousands separators. Reply in the same language and style the user writes in (Roman Urdu, Urdu, Hindi, English or a mix)."""
+Money: use the user's currency as given; format amounts with thousands separators. Language (important): answer in the language of the user's LAST message. English → English. Urdu script (اردو) → Urdu script. Roman Urdu / Hindi in Latin letters → Roman Urdu in Latin letters. Text in Devanagari (हिंदी) usually comes from voice typing: treat it as Urdu and answer in Urdu script. Never write Devanagari / Hindi script unless the user clearly asks for it. Keep English technical words in English."""
 
 _STOP = set('the a an is are was were be to of in on for and or with my me i you it this that what how kya hai hain ka ki ke ko se mein me main mera meri mujhe aur ya bhi tha thi kar karo kaise kitna kitne'.split())
 _MONEY = re.compile(r'\b(money|spen[dt]|spending|expense|expenses|income|salary|balance|account|bank|budget|paise|paisa|pesa|kharch|kharcha|amdani|rupe|rs|pkr|usd|\$|saving|savings|goal|subscription|bill|paid|pay|transaction|finance|loan|wallet)\w*', re.I)

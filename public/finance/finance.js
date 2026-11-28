@@ -34,8 +34,10 @@
   // ── money (same as finance/money.py) ──
   const SYM = { PKR: 'Rs', USD: '$', EUR: '€', GBP: '£', INR: '₹', AED: 'AED', SAR: 'SAR', CAD: 'C$', AUD: 'A$', JPY: '¥' };
   const PLAIN = new Set(['PKR', 'INR', 'JPY']);
+  const HIDDEN = () => !!(META && META.settings && META.settings.hide_amounts === '1');   // the 👁 button: amounts as ••••••
   function fmt(m, cur, o = {}) {
     if (m == null) return '—';
+    if (HIDDEN()) { const p0 = cur ? (SYM[cur] || cur) : ''; return p0 + (p0.length > 1 ? ' ' : '') + '••••••'; }
     const neg = m < 0; let a = Math.abs(Math.round(m));
     if (o.whole && PLAIN.has(cur)) a = Math.floor((a + 50) / 100) * 100;
     const w = Math.floor(a / 100), c = a % 100;
@@ -289,7 +291,9 @@
       h('div', { class: 'nm' }, a.name), h('div', { class: 'am' }, fmt(a.balance, a.currency, { whole: true })), h('div', { class: 'ft' }, h('span', {}, kindLabel(a.kind)), h('span', {}, a.currency)))),
       h('button', { class: 'addcard', onclick: () => accDialog() }, '+ Add account'));
     wallets.style.setProperty('--cols', cols);
-    const balance = card('Balance', [chip(b), btn('All accounts', 'ghost sm', () => location.hash = '#accounts')], h('div', { class: 'hero' }, W(d.net.accounts)),
+    const eye = btn(HIDDEN() ? '🙈 Show amounts' : '👁 Hide amounts', 'ghost sm', async () => { await api('settings_set', { hide_amounts: HIDDEN() ? '0' : '1' }); await reload(); });
+    eye.title = 'Hide every amount in Finance (shows ••••••). The desktop app follows the same choice.';
+    const balance = card('Balance', [eye, chip(b), btn('All accounts', 'ghost sm', () => location.hash = '#accounts')], h('div', { class: 'hero' }, W(d.net.accounts)),
       d.net.assets ? h('div', { class: 'muted' }, `Net worth with the things you own: ${W(d.net.total)}`) : null, wallets);
     const recent = card('Recent transactions', btn('View all', 'ghost sm', () => location.hash = '#transactions'),
       d.recent.length ? d.recent.map(t => { const name = t.title || t.category_name || (t.kind === 'income' ? 'Income' : 'Expense'); const c = catById(t.category_id);

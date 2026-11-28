@@ -427,8 +427,9 @@
     }).join('');
   }
   // ── voice: speak instead of typing (the browser turns speech into text), and listen to an answer ──
-  const VOICE_LANGS = [['hi-IN', 'Hindi / Urdu (हिंदी)'], ['ur-PK', 'Urdu (اردو)'], ['en-IN', 'English (India)'], ['en-US', 'English (US)']];
-  const voiceLang = (v) => { try { if (v) localStorage.setItem('curio-voice-lang', v); return localStorage.getItem('curio-voice-lang') || 'hi-IN'; } catch (e) { return 'hi-IN'; } };
+  const VOICE_LANGS = [['ur-PK', 'Urdu (اردو)'], ['en-US', 'English (US)'], ['en-IN', 'English (India)'], ['hi-IN', 'Hindi (हिंदी)']];
+  // the voice language: Urdu by default (Hindi wrote even English words in Devanagari); 'hi-IN' saved by the old default becomes Urdu once
+  const voiceLang = (v) => { try { if (v) localStorage.setItem('curio-voice-lang', v); else if (!localStorage.getItem('curio-voice-lang2')) { localStorage.setItem('curio-voice-lang2', '1'); if ((localStorage.getItem('curio-voice-lang') || 'hi-IN') === 'hi-IN') localStorage.setItem('curio-voice-lang', 'ur-PK'); } return localStorage.getItem('curio-voice-lang') || 'ur-PK'; } catch (e) { return 'ur-PK'; } };
   function micButton(input, onDone) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const b = h('button', { class: 'btn mic', title: 'Speak instead of typing — press again to stop and send (right-click: language)' }, '🎙');
