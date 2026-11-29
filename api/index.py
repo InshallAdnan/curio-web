@@ -104,7 +104,11 @@ def app(env, start):
             # the free cron service (cron-job.org) calls this every minute: due Tracker reminders → your phone
             import push, tracker
             if not r.q.get('key') or r.q.get('key') != push.tick_key(): return send('403 Forbidden', {'error': 'wrong key'})
-            return send('200 OK', tracker.tick())
+            out = tracker.tick()
+            try:                                                      # 10.61: WhatsApp → Ask AI (only when a key is saved)
+                import wa; out['whatsapp'] = wa.tick()
+            except Exception as e: out['whatsapp'] = {'error': str(e)[:200]}
+            return send('200 OK', out)
 
         # ── signed in only ──
         u = auth.user(r.cookies)
@@ -168,6 +172,11 @@ def app(env, start):
             import ai
             b = r.json()
             try: return send('200 OK', {'ok': True, 'data': ai.call(b.get('op'), b.get('args') or {})})
+            except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
+        if path == '/wa':
+            import wa
+            b = r.json()
+            try: return send('200 OK', {'ok': True, 'data': wa.call(b.get('op'), b.get('args') or {})})
             except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
         if path == '/files':
             import r2, desktop

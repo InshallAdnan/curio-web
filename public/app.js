@@ -168,7 +168,7 @@
   // ── Settings + import ──
   function renderSettings(v) {
     v.replaceChildren(h('div', { class: 'page fade' }, h('h1', {}, 'Settings'), h('p', { class: 'sub' }, 'Curio on the web — your Pages and Finance, from any device.'),
-      h('div', { class: 'grid', style: 'grid-template-columns:1fr' }, aiCard(), storageCard(), desktopCard(), importCard(), themeCard(), legalCard(), accountCard())));
+      h('div', { class: 'grid', style: 'grid-template-columns:1fr' }, aiCard(), waCard(), storageCard(), desktopCard(), importCard(), themeCard(), legalCard(), accountCard())));
   }
   function legalCard() {
     const a = (href, t) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener' }, t);
@@ -396,6 +396,49 @@
         parts.push(h('div', { class: 'row', style: 'margin-top:14px' }, go,
           c.state !== 'none' ? h('button', { class: 'btn ghost', onclick: async () => { if (!confirm('Forget the ChatGPT connection completely and register Curio again?')) return; await ai('reset'); draw(); } }, 'Start over') : null), step2,
           h('p', { class: 'faint', style: 'margin-top:12px' }, 'Needs a personal ChatGPT Plus or Pro account. Your sign-in is kept encrypted in your own database and only used for Ask AI answers on your plan — it cannot read your ChatGPT chats. You can limit or remove Curio any time in ChatGPT › Settings.'));
+      }
+      body.replaceChildren(...parts);
+    };
+    draw();
+    return card;
+  }
+
+  // ── WhatsApp (Settings) — 10.61: talk to Ask AI from your own WhatsApp (WhatsApp › Settings › Agents) ──
+  const wa = async (op, args = {}) => (await post('/api/wa', { op, args })).data;
+  function waCard() {
+    const body = h('div', {}, h('p', {}, 'Loading…'));
+    const pill = h('span', { class: 'pill' }, '…');
+    const card = h('div', { class: 'card', id: 'wacard' },
+      h('div', { class: 'row' }, h('h3', { style: 'margin:0' }, 'WhatsApp'), pill),
+      h('p', { style: 'margin-top:6px' }, 'Chat with Ask AI from your own WhatsApp — money entries, questions, your Tracker. Uses WhatsApp\'s own “Agents” (your number, no business account).'), body);
+    const draw = async () => {
+      let s;
+      try { s = await wa('status'); } catch (e) { body.replaceChildren(h('p', { style: 'margin-top:10px;color:var(--expense)' }, e.message)); return; }
+      pill.textContent = s.connected ? (s.chatting ? 'Connected' : 'Key saved — send a message') : 'Not connected';
+      pill.className = 'pill ' + (s.connected ? 'ok' : 'warn');
+      const parts = [];
+      if (s.connected) {
+        parts.push(h('div', { class: 'steps', style: 'margin-top:12px' },
+          h('div', { class: 'step' }, h('div', {}, 'Open the ', h('b', {}, 'Curio'), ' chat in WhatsApp and write anything — e.g. ', h('i', {}, '“aaj 1200 lunch Meezan se”'), '. The first answer can take up to a minute; after that it replies live for a few minutes.')),
+          h('div', { class: 'step' }, h('div', {}, 'Money cards come as a list — reply ', h('b', {}, 'save'), ' (or ', h('b', {}, 'save 1 3'), ') or ', h('b', {}, 'cancel'), '. ', h('b', {}, 'new chat'), ' starts a fresh chat.')),
+          h('div', { class: 'step' }, h('div', {}, 'Voice notes are not understood yet — use the keyboard\'s mic (voice typing); it sends text.'))));
+        parts.push(h('p', { class: 'faint', style: 'margin-top:10px' },
+          (s.last_in ? 'Last message: ' + s.last_in.replace('T', ' ').slice(0, 16) + '. ' : '') + (s.listening ? 'Listening now. ' : '') + (s.last_error ? '⚠ ' + s.last_error : '')));
+        parts.push(h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { class: 'btn', onclick: draw }, 'Refresh'),
+          h('button', { class: 'btn ghost', onclick: async () => { if (!confirm('Disconnect WhatsApp from Curio Web? (In WhatsApp you can also remove the agent.)')) return; await wa('forget'); draw(); } }, 'Disconnect')));
+      } else {
+        const key = h('input', { class: 'inp', type: 'password', placeholder: 'Paste the API key from WhatsApp', autocomplete: 'off', spellcheck: 'false' });
+        const save = h('button', { class: 'btn primary', onclick: async () => {
+          if (!key.value.trim()) return toast('Paste the key first');
+          save.disabled = true;
+          try { await wa('set_key', { key: key.value }); key.value = ''; toast('WhatsApp connected ✓'); draw(); } catch (e) { toast(e.message); save.disabled = false; }
+        } }, 'Connect');
+        parts.push(h('div', { class: 'steps', style: 'margin-top:12px' },
+          h('div', { class: 'step' }, h('div', {}, 'On your phone: WhatsApp › ', h('b', {}, 'Settings › Agents › Add an agent'), '. Name it ', h('b', {}, 'Curio'), ' (any photo).')),
+          h('div', { class: 'step' }, h('div', {}, 'Open the new Curio chat › tap its name (Chat info) › ', h('b', {}, 'API key'), ' › copy.')),
+          h('div', { class: 'step' }, h('div', { style: 'flex:1' }, 'Paste it here (kept encrypted in your database):', h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:nowrap' }, key, save)))));
+        parts.push(h('p', { class: 'faint', style: 'margin-top:10px' }, 'Needs ChatGPT connected above. Only you can chat with your agent. Agent chats are not end-to-end encrypted (WhatsApp says so) — Curio only reads what you send in that chat.'));
       }
       body.replaceChildren(...parts);
     };
