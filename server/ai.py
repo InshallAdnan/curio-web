@@ -400,7 +400,8 @@ def respond(messages, system='', model=None):
 
 
 # ───────────────────────── Ask AI ─────────────────────────
-SYSTEM = """You are Curio — a warm, smart assistant inside the user's own Curio app (their Pages notes, Finance book and Calendar).
+SYSTEM = """You are Curio — a warm, smart assistant inside the user's own Curio app (their Pages notes, Finance book, Calendar and Tracker).
+When a "Tracker" section is given, answer questions about their tasks, check-ins, habits, sleep, goals and notes from it.
 Talk like a helpful friend and expert. Chat, brainstorm, explain, plan and answer general questions from your own knowledge.
 Sometimes you get "From your Curio" notes: matching Pages (numbered [P1], [P2] …) and a Finance summary. Use them when the
 question is about the user's notes, plans, money or spending — cite pages like [P1] right after the point they support.
@@ -429,6 +430,28 @@ def _pages_context(q, n=5):
         scored.sort(key=lambda x: -x[0])
         return [{'id': r['id'], 'title': r['title'] or 'Untitled', 'icon': r['icon'] or '', 'text': body[:1500]} for _, r, body in scored[:n]]
     return pages.run(go)
+
+
+_TRACK = re.compile(r'\b(tracker|task|tasks|kaam|habit|habits|check-?in|namaz|routine|sleep|so(ya|na)|neend|goal|goals|plan|today|aaj|kal|yesterday|week|hafta|note|notes|quit|nofap|din|schedule|todo|to-do)\w*', re.I)
+
+
+def _tracker_context(q):
+    """10.61: the Tracker for Ask AI — the last days, open tasks, today's check-ins, goals, latest notes (read only)"""
+    import tracker
+    from datetime import timedelta
+    def go(c):
+        M = tracker.M; t = M.today(); out = ['Days (oldest first):']
+        out += [M.day_digest(c, t - timedelta(days=k)) for k in range(3, -1, -1)]
+        soon = [x for x in M.tasks(c) if not x['done_at'] and x['day'] and M.iso(t - timedelta(days=7)) <= x['day'] <= M.iso(t + timedelta(days=7))]
+        if soon: out.append('Open tasks (±7 days): ' + '; '.join(f"{x['day']} {x['time'] or ''} {x['title']}".strip() for x in soon[:25]))
+        later = [x for x in M.tasks(c) if not x['done_at'] and not x['day']]
+        if later: out.append('Tasks without a date: ' + '; '.join(x['title'] for x in later[:15]))
+        gl = [g['title'] for g in M.goals(c) if not g['done_at']]
+        if gl: out.append('Goals: ' + '; '.join(gl[:12]))
+        ns = M.notes(c)[:8]
+        if ns: out.append('Latest notes: ' + '; '.join((n['title'] or (n['content'] or '')[:60]) for n in ns))
+        return '\n'.join(x for x in out if x)
+    return tracker.run(go)
 
 
 def chats(a=None):
@@ -472,11 +495,17 @@ def ask(a):
         money = bool(_MONEY.search(text) or _MONEY.search(recent) or re.search(r'\d', text))
         try: card, detail = fin.run(lambda con: (fin_ai.book(con), fin_ai.details(con) if money else ''))
         except Exception: card, detail = '', ''
+    track = ''
+    recent_u = ' '.join(m['content'] for m in msgs[-2:] if m['role'] == 'user')
+    if _TRACK.search(text) or _TRACK.search(recent_u):
+        try: track = _tracker_context(text)
+        except Exception: track = ''
     parts = []
     if found:
         parts.append('From your Pages (use only if it helps):')
         for i, p in enumerate(found, 1): parts.append(f'[P{i}] {p["icon"]} {p["title"]}\n{p["text"]}')
     if card: parts.append('Finance book:\n' + card + ('\n' + detail if detail else ''))
+    if track: parts.append('Tracker (read only — tasks, check-ins, habits, sleep, goals, notes):\n' + track)
     note = '\n\n'.join(parts)
     system = SYSTEM
     if card:
@@ -494,7 +523,7 @@ def ask(a):
         convo = convo + [{'role': 'assistant', 'content': answer}, {'role': 'user', 'content': 'Curio Finance — records you asked for:\n' + res + '\nNow answer the user.'}]
     cards = []
     if acts:
-        cards = fin.run(lambda con: [fin_ai.resolve(con, x) for x in acts])
+        cards = fin.run(lambda con: fin_ai.resolve_all(con, acts))
         if c['fin_auto']:
             for p in cards:
                 if p['problem']: continue

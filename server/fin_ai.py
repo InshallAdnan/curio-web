@@ -6,7 +6,7 @@
 • To record, the AI ends its answer with a ```curio {"actions": [...]}``` block. Nothing is written straight from the AI's
   text: every action is checked here (account / category matched to real ones, amount and date parsed) and shown as a card.
   It is saved when the user taps Save — or at once when he turned on "Save right away" in Settings › AI models.
-• Only adds income / expenses / transfers. Never edits or deletes old records."""
+• Only adds income / expenses / transfers (and a "Balance adjustment" to match a real balance). Never edits or deletes old records."""
 import difflib, json, re
 from datetime import date, timedelta
 
@@ -83,7 +83,12 @@ FINANCE — you are connected to the user's Curio Finance book (data under "Fina
   category: reuse an existing category when it fits; make a new short one only if nothing fits.
   title: 2–5 words in the style of the user's recent titles. amount: plain number in that account's currency.
   date: YYYY-MM-DD ("aaj" = today; "kal" about money already spent = yesterday). time: HH:MM only if the user said it.
-  Several items in one message → several actions in the same block.
+  Several items in one message → several actions in the same block (up to 60 — a whole week or month told at once is fine:
+  give every entry its own date as the user said it, e.g. "last Monday", "3 tareekh", "pichle hafte").
+• MATCH A REAL BALANCE ("UBL mein ab 45,000 pare hain", "closing balance", "balance theek karo"): first record every entry
+  the user told you, then add {"do":"adjust_balance","account":"UBL","balance":45000,"date":"YYYY-MM-DD"} as the LAST action
+  for that account. Curio works out the difference after the entries above and books it as "Balance adjustment"
+  (income if the book shows too little, expense if too much). Do not compute the difference yourself.
   Above the block, say in one line what you are recording (e.g. "Food · 1,200 PKR · Meezan · today"). Do not claim it is
   already saved — Curio shows a card and saves it.
 • To LOOK UP older or specific records first, reply with ONLY this block and nothing else:
@@ -112,7 +117,7 @@ def parse(answer):
             elif j.get('do'): acts.append(j)
         elif isinstance(j, list): acts += [x for x in j if isinstance(x, dict)]
     text = BLOCK.sub('', answer or '').strip()
-    return text, acts[:20], find
+    return text, acts[:60], find
 
 
 def _match(name, rows, cutoff=0.72):
@@ -145,9 +150,44 @@ def _date(v):
     except ValueError: return iso(t)
 
 
-def resolve(con, a):
+def resolve_all(con, acts):
+    """the cards of one answer, in order — a balance adjustment counts the entries before it (not saved yet)"""
+    out = []; pending = {}
+    for a in acts:
+        p = resolve(con, a, pending)
+        if p.get('type') == 'transaction' and p.get('account_id') and p.get('adjust_to') is None:
+            sign = 1 if p['kind'] == 'income' else -1; pending[p['account_id']] = pending.get(p['account_id'], 0) + sign * round(p['amount'] * 100)
+        elif p.get('type') == 'transfer':
+            if p.get('from_id'): pending[p['from_id']] = pending.get(p['from_id'], 0) - round(p['amount'] * 100)
+            if p.get('to_id'): pending[p['to_id']] = pending.get(p['to_id'], 0) + round((p.get('amount_in') or p['amount']) * 100)
+        elif p.get('adjust_to') is not None and p.get('account_id'):
+            sign = 1 if p['kind'] == 'income' else -1; pending[p['account_id']] = pending.get(p['account_id'], 0) + sign * round(p['amount'] * 100)
+        out.append(p)
+    return out
+
+
+def _adjust(con, a, pending):
+    """adjust_balance → an income / expense card for the difference between the book and the real balance"""
+    accs = [dict(x) for x in ledger.accounts(con, False)]
+    acc = _match(a.get('account'), accs)
+    target = _amount(a.get('balance') if a.get('balance') not in (None, '') else a.get('amount'))
+    p = {'status': 'pending', 'problem': '', 'date': _date(a.get('date')), 'time': '', 'type': 'transaction', 'adjust_to': target,
+         'title': 'Balance adjustment', 'category': 'Balance adjustment', 'category_id': None, 'fee': 0}
+    if not acc:
+        p.update(kind='expense', account_id=None, account=str(a.get('account') or ''), currency=currency.base(con), amount=0,
+                 problem='Choose an account.', note=f'Real balance {target:,.0f}'); return p
+    now = ledger.balances(con).get(acc['id'], 0) + pending.get(acc['id'], 0)
+    diff = round(target * 100) - now
+    p.update(account_id=acc['id'], account=acc['name'], currency=acc['currency'], kind='income' if diff > 0 else 'expense', amount=abs(diff) / 100,
+             note=f'Matched to the real balance {target:,.0f} {acc["currency"]} (book showed {now / 100:,.0f})')
+    if diff == 0: p['problem'] = 'Already matches — nothing to add.'
+    return p
+
+
+def resolve(con, a, pending=None):
     """an AI action → a checked card the user can save (ids filled in, problems listed)"""
     do = str(a.get('do') or a.get('action') or '').lower()
+    if do in ('adjust_balance', 'set_balance', 'balance_adjust'): return _adjust(con, a, pending or {})
     accs = [dict(x) for x in ledger.accounts(con, False)]
     amt = abs(_amount(a.get('amount')))
     p = {'status': 'pending', 'problem': '', 'date': _date(a.get('date')), 'time': str(a.get('time') or '')[:5],
@@ -181,6 +221,10 @@ def apply(con, p):
         return fin.tf_save(con, {'date': p['date'], 'from': p['from_id'], 'to': p['to_id'], 'amount_out': p['amount'],
                                  'amount_in': p.get('amount_in') or '', 'fee': 0, 'note': p.get('note', ''), 'title': p.get('title', ''), 'time': p.get('time', '')})
     if not p.get('account_id'): raise ValueError('Choose an account.')
+    if p.get('adjust_to') is not None:                   # worked out again now: the entries above may have been saved meanwhile
+        now = ledger.balances(con).get(p['account_id'], 0); diff = round(float(p['adjust_to']) * 100) - now
+        if diff == 0: raise ValueError('The balance already matches — nothing to add.')
+        p['kind'] = 'income' if diff > 0 else 'expense'; p['amount'] = abs(diff) / 100
     if not p.get('amount'): raise ValueError('Amount is missing.')
     a = {'date': p['date'], 'account': p['account_id'], 'kind': p['kind'], 'amount': p['amount'], 'fee': p.get('fee') or 0,
          'title': p.get('title', ''), 'note': p.get('note', ''), 'time': p.get('time', '')}
