@@ -194,3 +194,10 @@ textarea.inp.area { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .btn.mic.on { background: #e5484d; border-color: #e5484d; color: #fff; animation: micpulse 1.2s infinite; }
 @keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(229,72,77,.18); } }
 .btn.speak { height: 26px; padding: 0 9px; font-size: 12px; } .btn.speak.on { color: var(--accent); }
+
+/* 10.62: floating Ask AI button */
+.ask-fab{position:fixed;right:22px;bottom:22px;width:52px;height:52px;border-radius:26px;background:var(--accent,#f2602d);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;text-decoration:none;z-index:60;
+  box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform .15s}
+.ask-fab:hover{transform:scale(1.06)}
+@media (max-width:700px){.ask-fab{right:16px;bottom:78px}}

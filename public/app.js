@@ -636,6 +636,11 @@
     } catch (e) { ME = null; }
     buildSide(); route();
     window.addEventListener('hashchange', route);
+    // 10.62: floating Ask AI button (like the desktop) — hidden on the Ask AI page
+    const fab = h('a', { href: '#/ask', class: 'ask-fab', title: 'Ask AI' }, '✦');
+    document.body.append(fab);
+    const fabShow = () => { fab.style.display = location.hash.startsWith('#/ask') ? 'none' : ''; };
+    window.addEventListener('hashchange', fabShow); fabShow();
     $('#menu').onclick = () => { $('#side').classList.add('open'); $('#scrim').classList.add('on'); };
     $('#scrim').onclick = () => { $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); };
     window.addEventListener('message', (e) => {
