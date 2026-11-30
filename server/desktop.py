@@ -238,7 +238,19 @@ def log_pull(a):
     return {'rows': out, 'more': len(out) >= 2000}
 
 
-KEY_OPS = {'push': push, 'lib_save': lib_save, 'lib_board': lib_board, 'log_push': log_push, 'log_pull': log_pull}
+def ai_ask(a):
+    """10.63: the desktop's Ask AI uses the same brain as Curio Web for your own data (Finance, Tracker, Docs, Calendar)"""
+    import ai
+    return ai.ask({'id': a.get('id'), 'text': a.get('text') or '', 'extra': a.get('extra') or ''})
+
+
+def ai_card(a):
+    import ai
+    return ai.fin_card(a)
+
+
+KEY_OPS = {'push': push, 'lib_save': lib_save, 'lib_board': lib_board, 'log_push': log_push, 'log_pull': log_pull,
+           'ai_ask': ai_ask, 'ai_card': ai_card, 'ai_chat': lambda a: __import__('ai').chat(a)}
 
 
 def key_call(op, args):

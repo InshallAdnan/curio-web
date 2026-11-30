@@ -401,7 +401,9 @@ def respond(messages, system='', model=None):
 
 # ───────────────────────── Ask AI ─────────────────────────
 SYSTEM = """You are Curio — a warm, smart assistant inside the user's own Curio app (their Pages notes, Finance book, Calendar and Tracker).
-When a "Tracker" section is given, answer questions about their tasks, check-ins, habits, sleep, goals and notes from it.
+When a "Tracker" section is given, answer questions about their tasks, check-ins, habits, sleep, goals and notes from it — with the exact numbers given.
+You are INSIDE the app and can act: when the user tells you to record / add / likho / daal do money, you record it yourself (the block below) —
+never tell the user to open a screen or press buttons for something you can do.
 Talk like a helpful friend and expert. Chat, brainstorm, explain, plan and answer general questions from your own knowledge.
 Sometimes you get "From your Curio" notes: matching Pages (numbered [P1], [P2] …) and a Finance summary. Use them when the
 question is about the user's notes, plans, money or spending — cite pages like [P1] right after the point they support.
@@ -432,26 +434,76 @@ def _pages_context(q, n=5):
     return pages.run(go)
 
 
-_TRACK = re.compile(r'\b(tracker|task|tasks|kaam|habit|habits|check-?in|namaz|routine|sleep|so(ya|na)|neend|goal|goals|plan|today|aaj|kal|yesterday|week|hafta|note|notes|quit|nofap|din|schedule|todo|to-do)\w*', re.I)
+_TRACK = re.compile(r'\b(tracker|task|tasks|kaam|habit|habits|check-?in|namaz|routine|sleep|so(ya|na)|neend|goal|goals|plan|today|aaj|kal|yesterday|week|hafta|hafte|note|notes|quit|nofap|din|schedule|todo|to-do|brush|streak|review|distraction|focus|screen|waste|overdue|pending|yaad|memory|dream|inspo)\w*', re.I)
+_I = {   # 10.63: only the parts of the Tracker a question needs are read (fewer tokens = more answers on your plan)
+    'tasks':  re.compile(r'\b(task|kaam|todo|to-do|aaj|today|kal|tomorrow|plan|schedule|overdue|pending|baqi|karna)\w*', re.I),
+    'habits': re.compile(r'\b(habit|check-?in|streak|routine|follow|namaz|brush|gym|exercise|workout|kitni dafa|how many times|times)\w*', re.I),
+    'sleep':  re.compile(r'\b(sleep|so(ya|na|yi)|neend|bed|wake|utha)\w*', re.I),
+    'notes':  re.compile(r'\b(note|notes|idea|yaad|memory|likha)\w*', re.I),
+    'goals':  re.compile(r'\b(goal|goals|dream|inspo|target)\w*', re.I),
+    'review': re.compile(r'\b(review|distraction|focus|screen|waste|youtube|instagram|time spent|productive|masti)\w*', re.I),
+    'quit':   re.compile(r'\b(quit|nofap|clean|relapse)\w*', re.I),
+}
 
 
-def _tracker_context(q):
-    """10.61: the Tracker for Ask AI — the last days, open tasks, today's check-ins, goals, latest notes (read only)"""
+def _tracker_context(q, extra=''):
+    """10.63: the Tracker for Ask AI — only the sections this question is about (read only)"""
     import tracker
     from datetime import timedelta
+
     def go(c):
-        M = tracker.M; t = M.today(); out = ['Days (oldest first):']
-        out += [M.day_digest(c, t - timedelta(days=k)) for k in range(3, -1, -1)]
-        soon = [x for x in M.tasks(c) if not x['done_at'] and x['day'] and M.iso(t - timedelta(days=7)) <= x['day'] <= M.iso(t + timedelta(days=7))]
-        if soon: out.append('Open tasks (±7 days): ' + '; '.join(f"{x['day']} {x['time'] or ''} {x['title']}".strip() for x in soon[:25]))
-        later = [x for x in M.tasks(c) if not x['done_at'] and not x['day']]
-        if later: out.append('Tasks without a date: ' + '; '.join(x['title'] for x in later[:15]))
-        gl = [g['title'] for g in M.goals(c) if not g['done_at']]
-        if gl: out.append('Goals: ' + '; '.join(gl[:12]))
-        ns = M.notes(c)[:8]
-        if ns: out.append('Latest notes: ' + '; '.join((n['title'] or (n['content'] or '')[:60]) for n in ns))
+        M = tracker.M; t = M.today(); out = []
+        hs_all = M.habits(c)
+        named = [h for h in hs_all if h['name'] and h['name'].lower()[:5] in q.lower()]           # “brush” → the Brush teeth check-in
+        want = {k for k, rx in _I.items() if rx.search(q)}
+        if named: want.add('habits')
+        if not want: want = {'tasks'}
+        out.append(f"Today: {t:%A %d %b %Y}.")
+        if 'tasks' in want:
+            ts = M.tasks(c, cancelled=True); iso = M.iso
+            td = [x for x in ts if x['day'] == iso(t)]; tm = [x for x in ts if x['day'] == iso(t + timedelta(days=1))]
+            od = [x for x in ts if x['day'] and x['day'] < iso(t) and not x['done_at']]
+            fmt = lambda x: f"{(x['time'] or '').strip() or 'any time'} {x['title']} ({'done' if x['done_at'] else x.get('status') or 'open'})"
+            out.append('Tasks today: ' + ('; '.join(fmt(x) for x in td) or 'none'))
+            out.append('Tasks tomorrow: ' + ('; '.join(fmt(x) for x in tm) or 'none'))
+            if od: out.append(f'Overdue ({len(od)}): ' + '; '.join(f"{x['day']} {x['title']}" for x in od[:15]))
+            nod = [x['title'] for x in ts if not x['day'] and not x['done_at']]
+            if nod: out.append('Tasks without a date: ' + '; '.join(nod[:12]))
+        if 'habits' in want:
+            days = 7 if re.search(r'week|hafta|hafte|7 din', q, re.I) or not named else 30; frm = t - timedelta(days=days - 1)
+            logs = {}
+            for r in c.execute('SELECT habit_id, day, state FROM habit_log WHERE day>=?', (M.iso(frm),)): logs[(r[0], r[1])] = r[2]
+            rows = []
+            for h in (named or [x for x in hs_all if x.get('kind', 'build') == 'build']):
+                due = done = 0; miss = []
+                for k in range(days):
+                    d = frm + timedelta(days=k)
+                    if not M.due_on(h, d): continue
+                    due += 1; st = logs.get((h['id'], M.iso(d)))
+                    if st == 'done': done += 1
+                    elif d < t: miss.append(f"{d:%a %d}")
+                rows.append(f"{h['name']}{' (' + h['time'] + ')' if h.get('time') else ''}: done {done} of {due} due in the last {days} days" + (f"; missed {', '.join(miss[-6:])}" if miss else ''))
+            out.append('Check-ins / habits:\n' + '\n'.join(rows[:30]))
+        if 'sleep' in want:
+            sl = M.sleeps(c, 7)
+            if sl: out.append('Sleep (latest first): ' + '; '.join(f"{r['bed'][:16]} → {r['wake'][11:16]} = {M.hm(r['minutes'])}" for r in sl))
+        if 'notes' in want:
+            ns = M.notes(c)[:12]
+            if ns: out.append('Latest notes: ' + '; '.join(f"{n['title'] or ''}: {(n['content'] or '')[:80]}" for n in ns))
+        if 'goals' in want:
+            gl = [g['title'] for g in M.goals(c) if not g['done_at']]
+            if gl: out.append('Goals: ' + '; '.join(gl[:15]))
+        if 'review' in want:
+            out.append('Days (screen time by kind — only recorded on the PC):')
+            out += [M.day_digest(c, t - timedelta(days=k)) for k in range(6, -1, -1)]
+        if 'quit' in want:
+            for h in [x for x in hs_all if x.get('kind') == 'quit']:
+                try: st = M.quit_stats(c, h); out.append(f"Quit {h['name']}: {st['days']} days clean")
+                except Exception: pass
         return '\n'.join(x for x in out if x)
-    return tracker.run(go)
+    txt = tracker.run(go)
+    if extra: txt += '\n' + str(extra)[:3000]
+    return txt
 
 
 def chats(a=None):
@@ -497,8 +549,8 @@ def ask(a):
         except Exception: card, detail = '', ''
     track = ''
     recent_u = ' '.join(m['content'] for m in msgs[-2:] if m['role'] == 'user')
-    if _TRACK.search(text) or _TRACK.search(recent_u):
-        try: track = _tracker_context(text)
+    if _TRACK.search(text) or _TRACK.search(recent_u) or a.get('extra'):
+        try: track = _tracker_context(text + ' ' + recent_u, a.get('extra') or '')
         except Exception: track = ''
     parts = []
     if found:

@@ -71,6 +71,8 @@ def details(con):
 
 PROTOCOL = """
 FINANCE — you are connected to the user's Curio Finance book (data under "Finance book" in each message).
+• "record / add / likho / daal do / kharch hua / mila" + an amount = ALWAYS answer with the actions block (never explain how to do it in an app).
+  Example: "record 200 as expense in Meezan" → {"actions":[{"do":"add_expense","amount":200,"account":"Meezan","category":"…","title":"…"}]}
 • To RECORD money, end your reply with ONE block like this (JSON, no comments):
 ```curio
 {"actions":[{"do":"add_expense","amount":1200,"account":"Meezan","category":"Food","title":"Lunch","date":"2026-11-20","time":"13:30","note":""}]}
