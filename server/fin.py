@@ -268,7 +268,7 @@ def udhaar_add(con, a):
     what = a.get('what') or 'lent'; acc = I(a.get('account')); date = a.get('date') or iso(today())
     p = con.execute("SELECT * FROM accounts WHERE name=? COLLATE NOCASE AND kind='person'", (name,)).fetchone()
     if p is None:
-        if con.execute('SELECT 1 FROM accounts WHERE name=? COLLATE NOCASE', (name,)).fetchone(): name = name + ' (udhaar)'
+        if con.execute('SELECT 1 FROM accounts WHERE name=? COLLATE NOCASE', (name,)).fetchone(): name = name + ' (loan)'
         cur = ledger.account(con, acc)['currency'] if acc else base(con)
         meta_ = {'since': date, 'due': a.get('due') or '', 'note': a.get('note') or ''}
         if a.get('demo'): meta_['demo'] = True
@@ -279,7 +279,7 @@ def udhaar_add(con, a):
         if a.get('due') is not None and a.get('due') != '': m['due'] = a['due']
         if a.get('note'): m['note'] = a['note']
         con.execute('UPDATE accounts SET note=?, archived=0 WHERE id=?', (_json.dumps(m), p['id'])); con.commit()
-    pid = p['id']; title = {'lent': f'Udhaar diya — {name}', 'got_back': f'Wapas mila — {name}', 'borrowed': f'Udhaar liya — {name}', 'paid_back': f'Wapas diya — {name}'}.get(what, name)
+    pid = p['id']; title = {'lent': f'Loan given — {name}', 'got_back': f'Paid back by {name}', 'borrowed': f'Loan from {name}', 'paid_back': f'Paid back to {name}'}.get(what, name)
     out_to = what in ('lent', 'paid_back')                       # money leaves my account → their account
     if acc:
         src, dst = (acc, pid) if out_to else (pid, acc)
