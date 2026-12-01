@@ -11,12 +11,17 @@ def _conv(con, m, cur, missing):
 
 def net_worth(con):
     """→ dict(accounts, assets, total, missing=[currencies without a rate])"""
-    miss = set(); bal = ledger.balances(con); acc = 0
-    for a in ledger.accounts(con): acc += _conv(con, bal.get(a['id'], 0), a['currency'], miss)
+    miss = set(); bal = ledger.balances(con); acc = 0; lena = dena = 0
+    for a in ledger.accounts(con):
+        v = _conv(con, bal.get(a['id'], 0), a['currency'], miss)
+        if a['kind'] == 'person':                              # udhaar: money people owe you (+) or you owe them (−) — not money in hand
+            if v > 0: lena += v
+            else: dena -= v
+        else: acc += v
     ast = 0
     for a in A.list_assets(con):
         if a['status'] == 'active': ast += _conv(con, A.status(a, A.events(con, a['id']))['book'], a['currency'], miss)
-    return dict(accounts=acc, assets=ast, total=acc + ast, missing=sorted(miss))
+    return dict(accounts=acc, assets=ast, total=acc + ast + lena - dena, lena=lena, dena=dena, missing=sorted(miss))
 
 
 def month_summary(con, month):

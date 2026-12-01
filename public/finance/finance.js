@@ -269,6 +269,43 @@
       h('div', { class: 'mf' }, btn('Edit account', '', () => { $('.scrim').remove(); accDialog(META.accounts.find(x => x.id === id)); }), btn('Close', 'primary', () => $('.scrim').remove())), true);
   }
 
+  // ══════════════ Udhaar (lena – dena) — 10.64 ══════════════
+  const UD_WHAT = [['lent', 'Maine diya (udhaar diya)'], ['got_back', 'Wapas mila'], ['borrowed', 'Maine liya (udhaar liya)'], ['paid_back', 'Maine wapas diya']];
+  function udhaarDialog(person, what) {
+    const own = META.accounts.filter(a => !a.archived && a.kind !== 'person');
+    const ppl = META.accounts.filter(a => a.kind === 'person').map(a => a.name);
+    const dl = h('datalist', { id: 'udppl' }, ppl.map(n => h('option', { value: n })));
+    form(person ? person : 'Udhaar — lena / dena', [
+      { k: 'person', label: 'Kis ke saath', ph: 'e.g. Ali bhai' },
+      { k: 'what', label: 'Kya hua', type: 'select', options: UD_WHAT },
+      { k: 'amount', label: 'Amount', type: 'amount', ph: '10,000', half: true },
+      { k: 'account', label: 'Mere kis account se / mein', type: 'select', options: [['', '— mere accounts se nahi (cash bahar se) —'], ...own.map(a => [String(a.id), a.name])], half: true },
+      { k: 'date', label: 'Date', type: 'date', half: true },
+      { k: 'due', label: 'Kab tak wapas (optional)', type: 'date', half: true },
+      { k: 'note', label: 'Note', type: 'textarea', ph: 'e.g. package load karwaya, 2 hafte mein dega' }],
+      { person: person || '', what: what || 'lent', amount: '', account: own[0] ? String(own[0].id) : '', date: today(), due: '', note: '' },
+      async (v) => { await api('udhaar_add', v); toast('Saved'); await reload(); },
+      { onBuild: (body) => { body.append(dl); const i = body.elements.person; i.setAttribute('list', 'udppl'); } });
+  }
+  function udhaarCard(list) {
+    const lena = list.filter(x => x.balance > 0), dena = list.filter(x => x.balance < 0);
+    const sum = (xs) => xs.reduce((t, x) => t + Math.abs(x.balance), 0);
+    const left = (d) => { if (!d) return ''; const n = Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
+      return n < 0 ? `${-n} din late` : n === 0 ? 'aaj' : `${n} din baqi`; };
+    const rows = list.filter(x => x.balance !== 0).map(x => {
+      const owes = x.balance > 0, late = x.due && x.due < today();
+      return h('div', { class: 'li' },
+        h('div', { class: 'av', style: { background: owes ? 'var(--income)' : 'var(--expense)' } }, (x.name[0] || '?').toUpperCase()),
+        h('div', { class: 'm', style: { cursor: 'pointer' }, onclick: () => statementDialog(x.id) }, h('div', { class: 't' }, x.name + (x.demo ? '  (demo — delete kar dein)' : '')),
+          h('div', { class: 'faint' }, `since ${nice(x.since)}` + (x.due ? ` · wapsi ${nice(x.due)} (${left(x.due)})` : '') + (x.note ? ` · ${x.note}` : ''))),
+        h('div', { class: 'right' }, h('div', { class: owes ? 'income' : 'expense', style: { fontWeight: 750 } }, fmt(Math.abs(x.balance), x.currency, { whole: true })),
+          h('div', { class: 'faint', style: { color: late ? 'var(--expense)' : '' } }, owes ? 'aap ne lena hai' : 'aap ne dena hai')),
+        btn(owes ? 'Wapas mila' : 'Wapas diya', 'soft sm', () => udhaarDialog(x.name, owes ? 'got_back' : 'paid_back')));
+    });
+    return card('Udhaar — lena / dena', [chip('Lena ' + W(sum(lena)), 'green'), chip('Dena ' + W(sum(dena)), 'red'), btn('Udhaar', 'primary sm', () => udhaarDialog(), 'plus')],
+      rows.length ? rows : h('p', { class: 'muted' }, 'Kisi ko paise diye ya kisi se liye? “+ Udhaar” dabayein — yahan yaad rahega kis se kitna lena / dena hai.'));
+  }
+
   // ══════════════ Overview ══════════════
   async function vOverview() {
     const d = await api('overview', { where: ST.where }); META = d.meta;
@@ -286,7 +323,7 @@
       btn('Customize', 'ghost', (e) => customize(e.currentTarget, hidden)), btn('Move money', '', () => tfDialog(), 'swap'), btn('New transaction', 'primary', () => txDialog(), 'plus')));
     const delta = (now, before, goodUp) => { if (!before) return chip('No data for ' + lastName); const p = (now - before) / before * 100, up = p >= 0; return chip(`${up ? '▲' : '▼'} ${Math.abs(p).toFixed(0)}% vs ${lastName}`, up === goodUp ? 'green' : 'red'); };
     // balance + recent
-    const accs = META.accounts.filter(a => !a.archived); const cols = Math.max(2, Math.min(4, Math.ceil((accs.length + 1) / 2)));
+    const accs = META.accounts.filter(a => !a.archived && a.kind !== 'person'); const cols = Math.max(2, Math.min(4, Math.ceil((accs.length + 1) / 2)));
     const wallets = h('div', { class: 'wallets', style: { '--cols': cols } }, accs.map((a, i) => h('button', { class: 'wallet', style: { '--c': a.color || 'var(--accent)' }, title: 'Every movement of this account', onclick: () => statementDialog(a.id) },
       h('div', { class: 'nm' }, a.name), h('div', { class: 'am' }, fmt(a.balance, a.currency, { whole: true })), h('div', { class: 'ft' }, h('span', {}, kindLabel(a.kind)), h('span', {}, a.currency)))),
       h('button', { class: 'addcard', onclick: () => accDialog() }, '+ Add account'));
@@ -302,6 +339,7 @@
           h('div', { class: 'right' }, h('div', { class: t.kind, style: { fontWeight: 700 } }, fmt(t.net, t.currency, { sign: true })), h('div', { class: 'faint' }, t.account_name))); })
         : h('p', { class: 'muted' }, 'No transactions yet — press “New transaction”.'));
     el.append(h('div', { class: 'g ' + (hidden.has('recent') ? '' : 'g2'), style: { marginBottom: '16px' } }, balance, hidden.has('recent') ? null : recent));
+    if (!hidden.has('udhaar')) el.append(h('div', { style: { marginBottom: '16px' } }, udhaarCard(d.udhaar || [])));      // 10.64
     if (d.net.missing.length || ms.missing.length) el.append(h('div', { class: 'banner' }, h('div', { class: 'grow' }, `No exchange rate for ${[...new Set([...d.net.missing, ...ms.missing])].join(', ')} — set it in Settings so totals include those accounts.`), btn('Set rate', 'soft sm', () => location.hash = '#settings')));
     if (d.due.length) el.append(h('div', { class: 'banner' }, h('div', { class: 'grow' }, `${d.due.length} subscription charge${d.due.length > 1 ? 's' : ''} due — ${[...new Set(d.due.map(x => x.name))].join(', ')}`), btn('Add them now', 'soft sm', () => act('sub_post_due', {}, 'Added'))));
     // KPIs
@@ -362,7 +400,7 @@
     return el;
   }
   function customize(at, hidden) {
-    const CARDS = [['flow', 'Cash flow, health and emergency fund'], ['where', 'Where the money went'], ['recent', 'Recent activity'], ['depr', 'Depreciation'], ['fund', 'Replacement fund'], ['subs', 'Subscriptions'], ['goals', 'Wishlist'], ['assets', 'Things you own']];
+    const CARDS = [['flow', 'Cash flow, health and emergency fund'], ['where', 'Where the money went'], ['recent', 'Recent activity'], ['udhaar', 'Udhaar — lena / dena'], ['depr', 'Depreciation'], ['fund', 'Replacement fund'], ['subs', 'Subscriptions'], ['goals', 'Wishlist'], ['assets', 'Things you own']];
     menu(at, CARDS.map(([k, t]) => ({ t: (hidden.has(k) ? '☐  ' : '☑  ') + t, fn: () => { hidden.has(k) ? hidden.delete(k) : hidden.add(k); act('settings_set', { overview_hidden: [...hidden].join(',') }); } })));
   }
   function setLimit() {

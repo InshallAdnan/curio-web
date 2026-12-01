@@ -4,7 +4,7 @@ from . import currency
 from .db import category_id
 from .util import iso, today, parse_date
 
-KINDS = [('cash', 'Cash'), ('bank', 'Bank'), ('wallet', 'Wallet / mobile money'), ('savings', 'Savings'), ('emergency', 'Emergency fund'), ('other', 'Other')]
+KINDS = [('cash', 'Cash'), ('bank', 'Bank'), ('wallet', 'Wallet / mobile money'), ('savings', 'Savings'), ('emergency', 'Emergency fund'), ('other', 'Other'), ('person', 'Person (udhaar)')]
 COLORS = ['#1F7A5C', '#2F6FDE', '#D4533B', '#8B5CF6', '#E0A100', '#0E8FA3', '#C2417A', '#6B7280']
 
 
