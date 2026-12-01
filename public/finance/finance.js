@@ -62,6 +62,7 @@
 
   // ── icons ──
   const IP = {
+    people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.2a4 4 0 0 1 0 7.6M18 14a6 6 0 0 1 4 5.7V21',
     home: 'M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
     wallet: 'M3 7a2 2 0 0 1 2-2h14v4M3 7v10a2 2 0 0 0 2 2h16V9H5a2 2 0 0 1-2-2zM16 14h.01', target: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
     repeat: 'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3', box: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8', chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
@@ -194,7 +195,7 @@
 
   // ── navigation ──
   const NAV = [['overview', 'Overview', 'home'], ['transactions', 'Transactions', 'list'], ['transfers', 'Transfers', 'swap'], ['accounts', 'Accounts', 'wallet'], ['goals', 'Wishlist', 'target'],
-    ['subscriptions', 'Subscriptions', 'repeat'], ['assets', 'Assets', 'box'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'gear']];
+    ['subscriptions', 'Subscriptions', 'repeat'], ['loans', 'Lend & Borrow', 'people'], ['assets', 'Assets', 'box'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'gear']];
   const ST = { month: null, search: '', account: '', kind: '', category: '', where: 'expense', goalFilter: 'all', sel: new Set(), tfMonth: null, repMonth: null, assetSel: null, showArch: false };
   const cur = () => (location.hash.match(/^#(\w+)/) || [])[1] || 'overview';
   function buildNav() {
@@ -275,11 +276,11 @@
     const own = META.accounts.filter(a => !a.archived && a.kind !== 'person');
     const ppl = META.accounts.filter(a => a.kind === 'person').map(a => a.name);
     const dl = h('datalist', { id: 'udppl' }, ppl.map(n => h('option', { value: n })));
-    form(person ? person : 'Loans — lent & borrowed', [
+    form(person ? person : 'Lend & Borrow', [
       { k: 'person', label: 'Person', ph: 'e.g. Ali' },
       { k: 'what', label: 'What happened', type: 'select', options: UD_WHAT },
       { k: 'amount', label: 'Amount', type: 'amount', ph: '10,000', half: true },
-      { k: 'account', label: 'From / to my account', type: 'select', options: [['', '— not from my accounts (cash outside the book) —'], ...own.map(a => [String(a.id), a.name])], half: true },
+      { k: 'account', label: 'From / to my account', type: 'select', options: [['', 'Cash outside my accounts'], ...own.map(a => [String(a.id), a.name])], half: true },
       { k: 'date', label: 'Date', type: 'date', half: true },
       { k: 'due', label: 'Due back (optional)', type: 'date', half: true },
       { k: 'note', label: 'Note', type: 'textarea', ph: 'e.g. mobile package — returns in 2 weeks' }],
@@ -287,7 +288,7 @@
       async (v) => { await api('udhaar_add', v); toast('Saved'); await reload(); },
       { onBuild: (body) => { body.append(dl); const i = body.elements.person; i.setAttribute('list', 'udppl'); } });
   }
-  function udhaarCard(list) {
+  function udhaarCard(list, onTab) {
     const lena = list.filter(x => x.balance > 0), dena = list.filter(x => x.balance < 0);
     const sum = (xs) => xs.reduce((t, x) => t + Math.abs(x.balance), 0);
     const left = (d) => { if (!d) return ''; const n = Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
@@ -296,14 +297,52 @@
       const owes = x.balance > 0, late = x.due && x.due < today();
       return h('div', { class: 'li' },
         h('div', { class: 'av', style: { background: owes ? 'var(--income)' : 'var(--expense)' } }, (x.name[0] || '?').toUpperCase()),
-        h('div', { class: 'm', style: { cursor: 'pointer' }, onclick: () => statementDialog(x.id) }, h('div', { class: 't' }, x.name + (x.demo ? '  (demo — delete it)' : '')),
+        h('div', { class: 'm', style: { cursor: 'pointer' }, onclick: () => personDialog(x) }, h('div', { class: 't' }, x.name + (x.demo ? '  (demo — delete it)' : '')),
           h('div', { class: 'faint' }, `since ${nice(x.since)}` + (x.due ? ` · due ${nice(x.due)} (${left(x.due)})` : '') + (x.note ? ` · ${x.note}` : ''))),
         h('div', { class: 'right' }, h('div', { class: owes ? 'income' : 'expense', style: { fontWeight: 750 } }, fmt(Math.abs(x.balance), x.currency, { whole: true })),
           h('div', { class: 'faint', style: { color: late ? 'var(--expense)' : '' } }, owes ? 'owes you' : 'you owe')),
         btn(owes ? 'Got it back' : 'Paid back', 'soft sm', () => udhaarDialog(x.name, owes ? 'got_back' : 'paid_back')));
     });
-    return card('Loans — lent & borrowed', [chip('To get ' + W(sum(lena)), 'green'), chip('To pay ' + W(sum(dena)), 'red'), btn('Loan', 'primary sm', () => udhaarDialog(), 'plus')],
-      rows.length ? rows : h('p', { class: 'muted' }, 'Lent money to someone or borrowed from someone? Press “+ Loan” — Curio keeps track of who owes whom.'));
+    return card(onTab ? 'People' : 'Lend & Borrow', [chip('To get ' + W(sum(lena)), 'green'), chip('To pay ' + W(sum(dena)), 'red'), onTab ? null : btn('All', 'ghost sm', () => location.hash = '#loans'), onTab ? null : btn('New', 'primary sm', () => udhaarDialog(), 'plus')],
+      rows.length ? rows : h('p', { class: 'muted' }, 'Gave money to someone or took money from someone? Press “+ New” — Curio keeps track of who owes whom.'));
+  }
+
+  // money lent / borrowed, as rows — used by the Lend & Borrow tab and by Transactions
+  function loanTable(rows, showPerson) {
+    const open = (r) => r.transfer ? api('tf_get', { id: r.transfer }).then(tfDialog)
+      : modal(r.title, h('div', { class: 'mb', style: { display: 'block' } }, h('p', {}, `${nice(r.date)} · ${fmt(r.amount, r.currency)} · ${r.account}`), r.note ? h('p', { class: 'muted' }, r.note) : null,
+          h('p', { class: 'faint' }, 'This was cash outside your accounts, so no account balance changed — only what this person owes.')),
+        h('div', { class: 'mf' }, btn('Delete', 'ghost danger', async () => { if (await ask('Delete this entry? What they owe changes back.')) { $('.scrim').remove(); await act('loan_del', { person: r.person_id, event: r.event }, 'Deleted'); } }),
+          btn('Close', 'primary', () => $('.scrim').remove())), true);
+    return h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'What'), showPerson ? h('th', {}, 'Person') : null, h('th', {}, 'Account'), h('th', {}, 'Note'), h('th', { class: 'right' }, 'Amount'))),
+      h('tbody', {}, rows.map(r => h('tr', { onclick: () => open(r) },
+        h('td', { class: 'sm nowrap' }, nice(r.date)), h('td', { class: 't' }, h('span', { class: 'chip ' + (r.delta < 0 ? 'red' : 'green') }, r.label)),
+        showPerson ? h('td', {}, r.person) : null,
+        h('td', { class: 'sm' }, h('span', { class: 'row', style: { gap: '6px' } }, dot(r.account_color || 'var(--muted)', 8), r.account)),
+        h('td', { class: 'muted', 'data-m': 'hide' }, r.note || ''),
+        h('td', { class: 'amt right nowrap ' + (r.delta < 0 ? 'expense' : 'income'), style: { fontWeight: 700 } }, fmt(r.delta, r.currency, { sign: true }))))));
+  }
+
+  async function personDialog(x) {
+    const d = await api('loans', { person: x.id }); const p = d.people.find(q => q.id === x.id) || x;
+    modal(p.name, h('div', { class: 'mb', style: { display: 'block' } },
+      h('div', { class: 'hero', style: { fontSize: '30px', color: p.balance > 0 ? 'var(--income)' : p.balance < 0 ? 'var(--expense)' : '' } }, fmt(Math.abs(p.balance), p.currency, { whole: true })),
+      h('div', { class: 'faint', style: { marginBottom: '10px' } }, p.balance > 0 ? 'owes you' : p.balance < 0 ? 'you owe' : 'all settled'),
+      d.rows.length ? loanTable(d.rows, false) : h('p', { class: 'muted' }, 'Nothing yet.')),
+      h('div', { class: 'mf' }, btn('Edit person', 'ghost', () => { $('.scrim').remove(); accDialog(META.accounts.find(a => a.id === p.id)); }),
+        btn(p.balance >= 0 ? 'Got it back' : 'Paid back', '', () => { $('.scrim').remove(); udhaarDialog(p.name, p.balance >= 0 ? 'got_back' : 'paid_back'); }),
+        btn('Close', 'primary', () => $('.scrim').remove())), true);
+  }
+
+  // ══════════════ Lend & Borrow tab ══════════════
+  async function vLoans() {
+    const d = await api('loans', {}); META = d.meta;
+    const el = h('div', {}, head('Lend & Borrow', 'Money you gave to people or took from them — every entry also shows in Transactions', btn('New', 'primary', () => udhaarDialog(), 'plus')));
+    el.append(h('div', { style: { marginBottom: '16px' } }, udhaarCard(d.people.filter(p => !p.archived), true)));
+    const settled = d.people.filter(p => p.balance === 0);
+    if (settled.length) el.append(h('p', { class: 'faint', style: { margin: '0 0 12px' } }, 'All settled: ' + settled.map(p => p.name).join(', ')));
+    el.append(card('History', null, d.rows.length ? loanTable(d.rows, true) : h('p', { class: 'muted' }, 'Nothing yet.')));
+    return el;
   }
 
   // ══════════════ Overview ══════════════
@@ -400,7 +439,7 @@
     return el;
   }
   function customize(at, hidden) {
-    const CARDS = [['flow', 'Cash flow, health and emergency fund'], ['where', 'Where the money went'], ['recent', 'Recent activity'], ['udhaar', 'Loans — lent & borrowed'], ['depr', 'Depreciation'], ['fund', 'Replacement fund'], ['subs', 'Subscriptions'], ['goals', 'Wishlist'], ['assets', 'Things you own']];
+    const CARDS = [['flow', 'Cash flow, health and emergency fund'], ['where', 'Where the money went'], ['recent', 'Recent activity'], ['udhaar', 'Lend & Borrow'], ['depr', 'Depreciation'], ['fund', 'Replacement fund'], ['subs', 'Subscriptions'], ['goals', 'Wishlist'], ['assets', 'Things you own']];
     menu(at, CARDS.map(([k, t]) => ({ t: (hidden.has(k) ? '☐  ' : '☑  ') + t, fn: () => { hidden.has(k) ? hidden.delete(k) : hidden.add(k); act('settings_set', { overview_hidden: [...hidden].join(',') }); } })));
   }
   function setLimit() {
@@ -430,7 +469,9 @@
     el.append(h('div', { class: 'toolbar' }, monthNav(ST.month, (m) => { ST.month = m; reload(); }), search, sel(ST.account, accOpts(true), 'All accounts', 'account'),
       sel(ST.kind, [['income', 'Income'], ['expense', 'Expenses']], 'All types', 'kind'), sel(ST.category, catOpts(), 'All categories', 'category')));
     el.append(h('div', { class: 'sum' }, h('span', {}, 'Money in ', h('b', { class: 'income' }, W(d.income))), h('span', {}, 'Spent ', h('b', { class: 'expense' }, W(d.expense))), h('span', {}, 'Net ', h('b', {}, fmt(d.income - d.expense, B(), { whole: true, sign: true })))));
-    if (!d.rows.length) { el.append(card(null, null, h('div', { class: 'empty' }, h('h2', {}, 'Nothing here'), h('p', {}, ST.search || ST.account || ST.kind || ST.category ? 'No entry matches these filters.' : 'No transactions in this month yet.')))); return el; }
+    const loanBlock = () => (d.loans || []).length ? h('div', { style: { marginTop: '18px' } }, h('h3', { style: { margin: '0 0 4px' } }, 'Lent & borrowed'),
+      h('div', { class: 'faint', style: { marginBottom: '8px' } }, 'Money given to or taken from people — not counted as income or spent'), loanTable(d.loans, true)) : null;
+    if (!d.rows.length) { el.append(card(null, null, h('div', { class: 'empty' }, h('h2', {}, 'Nothing here'), h('p', {}, ST.search || ST.account || ST.kind || ST.category ? 'No entry matches these filters.' : 'No transactions in this month yet.')))); const lb = loanBlock(); if (lb) el.append(lb); return el; }
     const all = h('input', { type: 'checkbox', title: 'Select all', checked: ST.sel.size === d.rows.length, onclick: (e) => { e.stopPropagation(); ST.sel = e.target.checked ? new Set(d.rows.map(r => r.id)) : new Set(); paintSel(); } });
     const tb = h('tbody', {}, d.rows.map(t => {
       const c = catById(t.category_id);
@@ -456,7 +497,7 @@
         btn('', 'ghost sm icon', () => { ST.sel.clear(); paintSel(); }, 'x')));
     }
     setTimeout(paintSel, 0);
-    return el;
+    { const lb = loanBlock(); if (lb) el.append(lb); } return el;
   }
 
   // ══════════════ Transfers ══════════════
@@ -713,7 +754,7 @@
     return el;
   }
 
-  const VIEWS = { overview: vOverview, transactions: vTransactions, transfers: vTransfers, accounts: vAccounts, goals: vGoals, subscriptions: vSubs, assets: vAssets, reports: vReports, settings: vSettings };
+  const VIEWS = { overview: vOverview, loans: vLoans, transactions: vTransactions, transfers: vTransfers, accounts: vAccounts, goals: vGoals, subscriptions: vSubs, assets: vAssets, reports: vReports, settings: vSettings };
   window.addEventListener('hashchange', () => { $$('.bulk').forEach(b => b.remove()); ST.search = ''; page().replaceChildren(); reload(); scrollTo(0, 0); });
   document.addEventListener('keydown', (e) => {
     if ($('.scrim') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;

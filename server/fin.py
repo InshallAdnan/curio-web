@@ -122,7 +122,8 @@ def transactions(con, args):
         v = currency.to_base(con, abs(r['net']), r['currency']) or 0
         if r['kind'] == 'income': inc += v
         else: exp += v
-    return dict(rows=rows, income=inc, expense=exp, meta=meta(con))
+    loans = [] if (args.get('kind') or args.get('category')) else UD.entries(con, month=args.get('month') or None, search=(args.get('search') or '').strip(), account=I(args.get('account')))
+    return dict(rows=rows, income=inc, expense=exp, loans=loans, meta=meta(con))
 
 
 def transfers(con, args):
@@ -237,66 +238,26 @@ def tf_save(con, a):
 
 
 # ───────────────────────── udhaar (lent / borrowed) — 10.64 ─────────────────────────
-# Each person is an account of kind "person": its balance = what they owe you (+) or you owe them (−).
-# Giving / getting money back = a transfer between your account and theirs, so balances, net worth and the desktop all stay right.
-import json as _json
+# Lend & Borrow (10.65): the logic lives in finance/udhaar.py — the same file as on the desktop.
+from finance import udhaar as UD
 
 
-def _pmeta(a):
-    try: m = _json.loads(a['note'] or '{}'); return m if isinstance(m, dict) else {'note': str(a['note'])}
-    except ValueError: return {'note': a['note'] or ''}
-
-
-def udhaar(con):
-    bal = ledger.balances(con); out = []
-    for a in ledger.accounts(con, True):
-        if a['kind'] != 'person': continue
-        b = bal.get(a['id'], 0); m = _pmeta(a)
-        last = con.execute('SELECT MAX(date) FROM transfers WHERE from_account_id=? OR to_account_id=?', (a['id'], a['id'])).fetchone()[0]
-        out.append(dict(id=a['id'], name=a['name'], currency=a['currency'], balance=b, due=m.get('due') or '', note=m.get('note') or '',
-                        since=m.get('since') or a['created'], last=last or m.get('since') or a['created'], archived=a['archived'], demo=bool(m.get('demo'))))
-    out.sort(key=lambda x: (x['balance'] == 0, x['due'] or '9999', -abs(x['balance'])))
-    return out
+def udhaar(con): return UD.people(con, archived=True)
 
 
 def udhaar_add(con, a):
-    """{person, what: lent|got_back|borrowed|paid_back, amount, account (or empty = not from my accounts), date, due, note}"""
-    name = (a.get('person') or '').strip()
-    if not name: raise ValueError('Write the person’s name')
+    """{person, what: lent|got_back|borrowed|paid_back, amount, account (or empty = cash outside my accounts), date, due, note}"""
     amt = M(a.get('amount'), False)
     if not amt or amt <= 0: raise ValueError('Write the amount')
-    what = a.get('what') or 'lent'; acc = I(a.get('account')); date = a.get('date') or iso(today())
-    p = con.execute("SELECT * FROM accounts WHERE name=? COLLATE NOCASE AND kind='person'", (name,)).fetchone()
-    if p is None:
-        if con.execute('SELECT 1 FROM accounts WHERE name=? COLLATE NOCASE', (name,)).fetchone(): name = name + ' (loan)'
-        cur = ledger.account(con, acc)['currency'] if acc else base(con)
-        meta_ = {'since': date, 'due': a.get('due') or '', 'note': a.get('note') or ''}
-        if a.get('demo'): meta_['demo'] = True
-        pid = ledger.add_account(con, name, cur, 'person', 0, '#C2417A', _json.dumps(meta_))
-        p = ledger.account(con, pid)
-    else:
-        m = _pmeta(p)
-        if a.get('due') is not None and a.get('due') != '': m['due'] = a['due']
-        if a.get('note'): m['note'] = a['note']
-        con.execute('UPDATE accounts SET note=?, archived=0 WHERE id=?', (_json.dumps(m), p['id'])); con.commit()
-    pid = p['id']; title = {'lent': f'Loan given — {name}', 'got_back': f'Paid back by {name}', 'borrowed': f'Loan from {name}', 'paid_back': f'Paid back to {name}'}.get(what, name)
-    out_to = what in ('lent', 'paid_back')                       # money leaves my account → their account
-    if acc:
-        src, dst = (acc, pid) if out_to else (pid, acc)
-        tid = ledger.add_transfer(con, date, src, dst, amt, None, 0, note=a.get('note', ''), title=title)
-        return dict(person=pid, transfer=tid)
-    # not from one of my accounts (cash outside the book / a demo): change their opening balance instead
-    delta = amt if out_to else -amt
-    con.execute('UPDATE accounts SET opening=opening+? WHERE id=?', (delta, pid)); con.commit()
-    return dict(person=pid, transfer=None)
+    return UD.add(con, a.get('person'), a.get('what') or 'lent', amt, I(a.get('account')), a.get('date') or iso(today()), a.get('due') or '', a.get('note') or '', bool(a.get('demo')))
 
 
-def udhaar_due(con, a):
-    p = ledger.account(con, I(a['id']))
-    if not p or p['kind'] != 'person': raise ValueError('Not found')
-    m = _pmeta(p); m['due'] = a.get('due') or ''
-    if 'note' in a: m['note'] = a.get('note') or ''
-    con.execute('UPDATE accounts SET note=? WHERE id=?', (_json.dumps(m), p['id'])); con.commit(); return True
+def udhaar_due(con, a): return UD.set_due(con, I(a['id']), a.get('due') or '', a.get('note') if 'note' in a else None)
+
+
+def loans_view(con, a):
+    return dict(people=UD.people(con, archived=True), rows=UD.entries(con, person=I(a.get('person'))), meta=meta(con))
+
 
 
 def acc_save(con, a):
@@ -370,7 +331,8 @@ def export_csv(con, a):
 OPS = {
     # views
     'meta': lambda con, a: meta(con), 'overview': overview, 'transactions': transactions, 'transfers': transfers, 'accounts': accounts,
-    'udhaar': lambda con, a: udhaar(con), 'udhaar_add': udhaar_add, 'udhaar_due': udhaar_due,
+    'udhaar': lambda con, a: udhaar(con), 'udhaar_add': udhaar_add, 'udhaar_due': udhaar_due, 'loans': loans_view,
+    'loan_del': lambda con, a: UD.delete_entry(con, I(a['person']), int(a['event'])),
     'statement': statement, 'goals': goals_view, 'goal_history': goal_history, 'subscriptions': subs_view, 'sub_history': sub_history,
     'assets': assets_view, 'reports': reports_view, 'settings': settings_view,
     # transactions
