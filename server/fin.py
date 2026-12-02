@@ -249,7 +249,8 @@ def udhaar_add(con, a):
     """{id (to change one), person, what: lent|got_back|borrowed|paid_back, amount, account, date, note}"""
     amt = M(a.get('amount'), False)
     if not amt or amt <= 0: raise ValueError('Write the amount')
-    if a.get('id'): return UD.update(con, I(a['id']), a.get('person'), a.get('what') or 'lent', amt, I(a.get('account')), a.get('date') or iso(today()), a.get('note') or '')
+    if a.get('id') or a.get('event'):
+        return UD.update(con, I(a.get('id')), a.get('person'), a.get('what') or 'lent', amt, I(a.get('account')), a.get('date') or iso(today()), a.get('note') or '', I(a.get('book')), a.get('event'))
     return UD.add(con, a.get('person'), a.get('what') or 'lent', amt, I(a.get('account')), a.get('date') or iso(today()), a.get('note') or '')
 
 

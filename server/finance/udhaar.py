@@ -8,8 +8,9 @@ import json, re
 from . import ledger, currency
 from .util import iso, today
 
-WHAT = [('lent', 'I lent money'), ('got_back', 'They paid me back'), ('borrowed', 'I borrowed money'), ('paid_back', 'I paid it back')]
-WHAT_SHORT = {'lent': 'Lent', 'got_back': 'Got back', 'borrowed': 'Borrowed', 'paid_back': 'Paid back'}
+WHAT = [('lent', 'They owe me'), ('got_back', 'They paid me back'), ('borrowed', 'I owe them'), ('paid_back', 'I paid them back')]
+WHAT_SHORT = {'lent': 'To get', 'got_back': 'Got back', 'borrowed': 'To pay', 'paid_back': 'Paid back'}
+NO_ACCOUNT = 'No account — just a record'
 OUT = ('lent', 'paid_back')                     # money leaves my account
 BOOK = 'Lend & Borrow'
 _FMT = {'lent': 'Lent to {}', 'got_back': 'Got back from {}', 'borrowed': 'Borrowed from {}', 'paid_back': 'Paid back to {}'}
@@ -90,7 +91,7 @@ def entries(con, month=None, search='', person=None, account=None):
         for e in _meta(b).get('events') or []:
             w = e.get('what') if e.get('what') in WHAT_SHORT else 'lent'; a = e.get('amount') or 0
             out.append(dict(key=f"e{b['id']}_{e.get('id')}", transfer=None, event=e.get('id'), book=b['id'], date=e.get('date') or '', person=e.get('person') or '?', what=w,
-                            label=WHAT_SHORT[w], title=title_of(w, e.get('person')), note=e.get('note') or '', account_id=None, account='Cash (no account)',
+                            label=WHAT_SHORT[w], title=title_of(w, e.get('person')), note=e.get('note') or '', account_id=None, account='No account',
                             account_color=None, currency=b['currency'], amount=a, delta=-a if w in OUT else a))
     if person: out = [r for r in out if r['person'].lower() == person.lower()]
     if month: out = [r for r in out if r['date'][:7] == month]
@@ -121,23 +122,32 @@ def _check(con, person, amount, account):
     if not name: raise ValueError('Write the person’s name')
     if not amount or amount <= 0: raise ValueError('Write the amount')
     a = ledger.account(con, account) if account else None
-    if not a or a['kind'] == 'person': raise ValueError('Choose the account the money went from / came to')
-    return name, a
+    if a and a['kind'] == 'person': raise ValueError('Choose one of your accounts')
+    return name, a                                                  # a None = no account: just a record
 
 
-def add(con, person, what, amount, account, date=None, note=''):
-    """amount in minor units, account = one of my accounts"""
+def add(con, person, what, amount, account=None, date=None, note=''):
+    """amount in minor units. account = one of my accounts (its balance changes) or None = just a record (no account changes)"""
     name, a = _check(con, person, amount, account); _ready(con)
-    what = what if what in WHAT_SHORT else 'lent'; bk = book(con, a['currency'])
-    src, dst = (a['id'], bk) if what in OUT else (bk, a['id'])
-    return ledger.add_transfer(con, date or iso(today()), src, dst, amount, None, 0, note=note or '', title=title_of(what, name))
+    what = what if what in WHAT_SHORT else 'lent'; date = date or iso(today())
+    if a:
+        bk = book(con, a['currency']); src, dst = (a['id'], bk) if what in OUT else (bk, a['id'])
+        return ledger.add_transfer(con, date, src, dst, amount, None, 0, note=note or '', title=title_of(what, name))
+    bk = book(con); b = ledger.account(con, bk); m = _meta(b); ev = m.get('events') or []
+    eid = max([int(e.get('id') or 0) for e in ev] + [0]) + 1
+    ev.append({'id': eid, 'date': date, 'what': what, 'amount': amount, 'note': note or '', 'person': name}); m['events'] = ev
+    con.execute('UPDATE accounts SET opening=opening+?, note=? WHERE id=?', (amount if what in OUT else -amount, json.dumps(m), bk)); con.commit()
+    return None
 
 
-def update(con, transfer_id, person, what, amount, account, date, note=''):
-    name, a = _check(con, person, amount, account)
-    what = what if what in WHAT_SHORT else 'lent'; bk = book(con, a['currency'])
-    src, dst = (a['id'], bk) if what in OUT else (bk, a['id'])
-    ledger.update_transfer(con, transfer_id, date, src, dst, amount, None, 0, note or '', title_of(what, name)); return True
+def update(con, transfer_id=None, person='', what='lent', amount=0, account=None, date=None, note='', book_id=None, event_id=None):
+    """change one entry (it may move between 'an account' and 'no account')"""
+    _check(con, person, amount, account)
+    if transfer_id and account:
+        name, a = _check(con, person, amount, account); what = what if what in WHAT_SHORT else 'lent'; bk = book(con, a['currency'])
+        src, dst = (a['id'], bk) if what in OUT else (bk, a['id'])
+        ledger.update_transfer(con, transfer_id, date, src, dst, amount, None, 0, note or '', title_of(what, name)); return True
+    delete(con, transfer_id, book_id, event_id); add(con, person, what, amount, account, date, note); return True
 
 
 def delete(con, transfer_id=None, book_id=None, event_id=None):
