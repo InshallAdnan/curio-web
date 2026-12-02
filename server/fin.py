@@ -111,7 +111,7 @@ def overview(con, args):
         subs_monthly=reports.subscriptions_monthly(con), subs_next=ups[:4],
         depr_month=reports.depreciation_between(con, iso(m0), iso(m1)), depr_year=reports.depreciation_between(con, f'{t.year}-01-01', f'{t.year}-12-31'),
         assets=dict(count=len(al), worth=nw['assets'], monthly=reports.assets_monthly_depreciation(con)), fund=fund.state(con),
-        udhaar=[x for x in udhaar(con) if not x['archived']])
+        udhaar=udhaar(con))
 
 
 def transactions(con, args):
@@ -242,21 +242,20 @@ def tf_save(con, a):
 from finance import udhaar as UD
 
 
-def udhaar(con): return UD.people(con, archived=True)
+def udhaar(con): return UD.people(con)
 
 
 def udhaar_add(con, a):
-    """{person, what: lent|got_back|borrowed|paid_back, amount, account (or empty = cash outside my accounts), date, due, note}"""
+    """{id (to change one), person, what: lent|got_back|borrowed|paid_back, amount, account, date, note}"""
     amt = M(a.get('amount'), False)
     if not amt or amt <= 0: raise ValueError('Write the amount')
-    return UD.add(con, a.get('person'), a.get('what') or 'lent', amt, I(a.get('account')), a.get('date') or iso(today()), a.get('due') or '', a.get('note') or '', bool(a.get('demo')))
-
-
-def udhaar_due(con, a): return UD.set_due(con, I(a['id']), a.get('due') or '', a.get('note') if 'note' in a else None)
+    if a.get('id'): return UD.update(con, I(a['id']), a.get('person'), a.get('what') or 'lent', amt, I(a.get('account')), a.get('date') or iso(today()), a.get('note') or '')
+    return UD.add(con, a.get('person'), a.get('what') or 'lent', amt, I(a.get('account')), a.get('date') or iso(today()), a.get('note') or '')
 
 
 def loans_view(con, a):
-    return dict(people=UD.people(con, archived=True), rows=UD.entries(con, person=I(a.get('person'))), meta=meta(con))
+    return dict(people=UD.people(con), rows=UD.entries(con, person=a.get('person') or None), meta=meta(con))
+
 
 
 
@@ -331,8 +330,8 @@ def export_csv(con, a):
 OPS = {
     # views
     'meta': lambda con, a: meta(con), 'overview': overview, 'transactions': transactions, 'transfers': transfers, 'accounts': accounts,
-    'udhaar': lambda con, a: udhaar(con), 'udhaar_add': udhaar_add, 'udhaar_due': udhaar_due, 'loans': loans_view,
-    'loan_del': lambda con, a: UD.delete_entry(con, I(a['person']), int(a['event'])),
+    'udhaar': lambda con, a: udhaar(con), 'udhaar_add': udhaar_add, 'loans': loans_view, 'loan_of_tf': lambda con, a: UD.entry_of_transfer(con, I(a['id'])),
+    'loan_del': lambda con, a: UD.delete(con, I(a.get('transfer')), I(a.get('book')), a.get('event')),
     'statement': statement, 'goals': goals_view, 'goal_history': goal_history, 'subscriptions': subs_view, 'sub_history': sub_history,
     'assets': assets_view, 'reports': reports_view, 'settings': settings_view,
     # transactions

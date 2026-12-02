@@ -215,7 +215,7 @@
   }
 
   // ── dialogs used everywhere ──
-  const accOpts = (all) => META.accounts.filter(a => all || !a.archived).map(a => [a.id, `${a.name} · ${a.currency}`]);
+  const accOpts = (all) => META.accounts.filter(a => a.kind !== 'person' && (all || !a.archived)).map(a => [a.id, `${a.name} · ${a.currency}`]);
   const catOpts = (kind) => META.categories.filter(c => !kind || c.kind === kind).map(c => [c.id, c.name]);
   function txDialog(t) {
     t = t || { kind: 'expense', date: today(), account_id: (META.accounts.find(a => !a.archived) || {}).id };
@@ -235,6 +235,7 @@
   }
   async function editTx(id) { txDialog(await api('tx_get', { id })); }
   function tfDialog(t) {
+    if (t && t.id && !t._plain) { api('loan_of_tf', { id: t.id }).then(r => r ? udhaarDialog(null, null, null, null, r) : tfDialog(Object.assign({}, t, { _plain: true }))); return; }
     t = t || { date: today() };
     const accs = accOpts(!!t.id);
     form(t.id ? 'Edit transfer' : 'Move money', [
@@ -272,50 +273,50 @@
 
   // ══════════════ Loans (lent & borrowed) — 10.65 ══════════════
   const UD_WHAT = [['lent', 'I lent money'], ['got_back', 'They paid me back'], ['borrowed', 'I borrowed money'], ['paid_back', 'I paid it back']];
-  function udhaarDialog(person, what) {
+  // ══════════════ Lend & Borrow (10.65) — no account per person ══════════════
+  // one entry = person, lent / borrowed, amount, which of my accounts, date, note. "Got it back" = a new entry (today, date can change).
+  let LOAN_NAMES = [];
+  function udhaarDialog(person, what, amount, account, entry) {
     const own = META.accounts.filter(a => !a.archived && a.kind !== 'person');
-    const ppl = META.accounts.filter(a => a.kind === 'person').map(a => a.name);
-    const dl = h('datalist', { id: 'udppl' }, ppl.map(n => h('option', { value: n })));
-    form(person ? person : 'Lend & Borrow', [
-      { k: 'person', label: 'Person', ph: 'e.g. Ali' },
-      { k: 'what', label: 'What happened', type: 'select', options: UD_WHAT },
+    if (entry) { person = entry.person; what = entry.what; amount = entry.amount; account = entry.account_id; }
+    const dl = h('datalist', { id: 'udppl' }, LOAN_NAMES.map(n => h('option', { value: n })));
+    const title = entry ? 'Edit entry' : ({ got_back: 'Got it back', paid_back: 'Paid back' }[what] || 'Lend & Borrow') + (person ? ' — ' + person : '');
+    const del = entry ? btn('Delete', 'ghost danger', async () => { if (await ask(`Delete “${entry.title}”? The account balance changes back.`)) { $('.scrim').remove(); await act('loan_del', { transfer: entry.transfer }, 'Deleted'); } }) : null;
+    form(title, [
+      { k: 'person', label: 'Person', ph: 'e.g. Ali bhai', half: true },
+      { k: 'what', label: 'What happened', type: 'select', options: UD_WHAT, half: true },
       { k: 'amount', label: 'Amount', type: 'amount', ph: '10,000', half: true },
-      { k: 'account', label: 'From / to my account', type: 'select', options: [['', 'Cash outside my accounts'], ...own.map(a => [String(a.id), a.name])], half: true },
+      { k: 'account', label: 'Which account', type: 'select', options: own.map(a => [String(a.id), a.name]), half: true },
       { k: 'date', label: 'Date', type: 'date', half: true },
-      { k: 'due', label: 'Due back (optional)', type: 'date', half: true },
-      { k: 'note', label: 'Note', type: 'textarea', ph: 'e.g. mobile package — returns in 2 weeks' }],
-      { person: person || '', what: what || 'lent', amount: '', account: own[0] ? String(own[0].id) : '', date: today(), due: '', note: '' },
-      async (v) => { await api('udhaar_add', v); toast('Saved'); await reload(); },
-      { onBuild: (body) => { body.append(dl); const i = body.elements.person; i.setAttribute('list', 'udppl'); } });
+      { k: 'note', label: 'Note', ph: 'optional', half: true }],
+      { person: person || '', what: what || 'lent', amount: amount ? String(amount / 100) : '', account: String(account || (own[0] || {}).id || ''), date: entry ? entry.date : today(), note: entry ? entry.note : '' },
+      async (v) => { if (entry) v.id = entry.transfer; await api('udhaar_add', v); toast('Saved'); await reload(); },
+      { extra: del, onBuild: (body) => { body.append(dl); body.elements.person.setAttribute('list', 'udppl'); } });
   }
   function udhaarCard(list, onTab) {
+    LOAN_NAMES = list.map(x => x.name);
     const lena = list.filter(x => x.balance > 0), dena = list.filter(x => x.balance < 0);
     const sum = (xs) => xs.reduce((t, x) => t + Math.abs(x.balance), 0);
-    const left = (d) => { if (!d) return ''; const n = Math.round((new Date(d + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
-      return n < 0 ? `${-n} days late` : n === 0 ? 'due today' : `${n} days left`; };
     const rows = list.filter(x => x.balance !== 0).map(x => {
-      const owes = x.balance > 0, late = x.due && x.due < today();
+      const owes = x.balance > 0;
       return h('div', { class: 'li' },
         h('div', { class: 'av', style: { background: owes ? 'var(--income)' : 'var(--expense)' } }, (x.name[0] || '?').toUpperCase()),
-        h('div', { class: 'm', style: { cursor: 'pointer' }, onclick: () => personDialog(x) }, h('div', { class: 't' }, x.name + (x.demo ? '  (demo — delete it)' : '')),
-          h('div', { class: 'faint' }, `since ${nice(x.since)}` + (x.due ? ` · due ${nice(x.due)} (${left(x.due)})` : '') + (x.note ? ` · ${x.note}` : ''))),
+        h('div', { class: 'm', style: { cursor: 'pointer' }, onclick: () => personDialog(x) }, h('div', { class: 't' }, x.name), h('div', { class: 'faint' }, `since ${nice(x.since)}`)),
         h('div', { class: 'right' }, h('div', { class: owes ? 'income' : 'expense', style: { fontWeight: 750 } }, fmt(Math.abs(x.balance), x.currency, { whole: true })),
-          h('div', { class: 'faint', style: { color: late ? 'var(--expense)' : '' } }, owes ? 'owes you' : 'you owe')),
-        btn(owes ? 'Got it back' : 'Paid back', 'soft sm', () => udhaarDialog(x.name, owes ? 'got_back' : 'paid_back')));
+          h('div', { class: 'faint' }, owes ? 'owes you' : 'you owe')),
+        btn(owes ? 'Got it back' : 'Paid back', 'soft sm', () => udhaarDialog(x.name, owes ? 'got_back' : 'paid_back', Math.abs(x.balance), x.account_id)));
     });
     return card(onTab ? 'People' : 'Lend & Borrow', [chip('To get ' + W(sum(lena)), 'green'), chip('To pay ' + W(sum(dena)), 'red'), onTab ? null : btn('All', 'ghost sm', () => location.hash = '#loans'), onTab ? null : btn('New', 'primary sm', () => udhaarDialog(), 'plus')],
-      rows.length ? rows : h('p', { class: 'muted' }, 'Gave money to someone or took money from someone? Press “+ New” — Curio keeps track of who owes whom.'));
+      rows.length ? rows : h('p', { class: 'muted' }, 'Gave money to someone or took money from someone? Press “+ New”.'));
   }
 
-  // money lent / borrowed, as rows — used by the Lend & Borrow tab and by Transactions
+  function openLoan(r) {
+    if (r.transfer) return udhaarDialog(null, null, null, null, r);
+    ask(`Delete “${r.title}” · ${fmt(r.amount, r.currency)}? This one has no account.`).then(ok => ok && act('loan_del', { book: r.book, event: r.event }, 'Deleted'));
+  }
   function loanTable(rows, showPerson) {
-    const open = (r) => r.transfer ? api('tf_get', { id: r.transfer }).then(tfDialog)
-      : modal(r.title, h('div', { class: 'mb', style: { display: 'block' } }, h('p', {}, `${nice(r.date)} · ${fmt(r.amount, r.currency)} · ${r.account}`), r.note ? h('p', { class: 'muted' }, r.note) : null,
-          h('p', { class: 'faint' }, 'This was cash outside your accounts, so no account balance changed — only what this person owes.')),
-        h('div', { class: 'mf' }, btn('Delete', 'ghost danger', async () => { if (await ask('Delete this entry? What they owe changes back.')) { $('.scrim').remove(); await act('loan_del', { person: r.person_id, event: r.event }, 'Deleted'); } }),
-          btn('Close', 'primary', () => $('.scrim').remove())), true);
     return h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'What'), showPerson ? h('th', {}, 'Person') : null, h('th', {}, 'Account'), h('th', {}, 'Note'), h('th', { class: 'right' }, 'Amount'))),
-      h('tbody', {}, rows.map(r => h('tr', { onclick: () => open(r) },
+      h('tbody', {}, rows.map(r => h('tr', { onclick: () => { $('.scrim') && $('.scrim').remove(); openLoan(r); } },
         h('td', { class: 'sm nowrap' }, nice(r.date)), h('td', { class: 't' }, h('span', { class: 'chip ' + (r.delta < 0 ? 'red' : 'green') }, r.label)),
         showPerson ? h('td', {}, r.person) : null,
         h('td', { class: 'sm' }, h('span', { class: 'row', style: { gap: '6px' } }, dot(r.account_color || 'var(--muted)', 8), r.account)),
@@ -324,21 +325,20 @@
   }
 
   async function personDialog(x) {
-    const d = await api('loans', { person: x.id }); const p = d.people.find(q => q.id === x.id) || x;
+    const d = await api('loans', { person: x.name }); const p = d.people.find(q => q.name === x.name) || x;
     modal(p.name, h('div', { class: 'mb', style: { display: 'block' } },
       h('div', { class: 'hero', style: { fontSize: '30px', color: p.balance > 0 ? 'var(--income)' : p.balance < 0 ? 'var(--expense)' : '' } }, fmt(Math.abs(p.balance), p.currency, { whole: true })),
       h('div', { class: 'faint', style: { marginBottom: '10px' } }, p.balance > 0 ? 'owes you' : p.balance < 0 ? 'you owe' : 'all settled'),
       d.rows.length ? loanTable(d.rows, false) : h('p', { class: 'muted' }, 'Nothing yet.')),
-      h('div', { class: 'mf' }, btn('Edit person', 'ghost', () => { $('.scrim').remove(); accDialog(META.accounts.find(a => a.id === p.id)); }),
-        btn(p.balance >= 0 ? 'Got it back' : 'Paid back', '', () => { $('.scrim').remove(); udhaarDialog(p.name, p.balance >= 0 ? 'got_back' : 'paid_back'); }),
+      h('div', { class: 'mf' }, p.balance ? btn(p.balance > 0 ? 'Got it back' : 'Paid back', '', () => { $('.scrim').remove(); udhaarDialog(p.name, p.balance > 0 ? 'got_back' : 'paid_back', Math.abs(p.balance), p.account_id); }) : null,
         btn('Close', 'primary', () => $('.scrim').remove())), true);
   }
 
   // ══════════════ Lend & Borrow tab ══════════════
   async function vLoans() {
     const d = await api('loans', {}); META = d.meta;
-    const el = h('div', {}, head('Lend & Borrow', 'Money you gave to people or took from them — every entry also shows in Transactions', btn('New', 'primary', () => udhaarDialog(), 'plus')));
-    el.append(h('div', { style: { marginBottom: '16px' } }, udhaarCard(d.people.filter(p => !p.archived), true)));
+    const el = h('div', {}, head('Lend & Borrow', 'Money you gave to people or took from them. It moves your account balance, but it is not income or spent.', btn('New', 'primary', () => udhaarDialog(), 'plus')));
+    el.append(h('div', { style: { marginBottom: '16px' } }, udhaarCard(d.people, true)));
     const settled = d.people.filter(p => p.balance === 0);
     if (settled.length) el.append(h('p', { class: 'faint', style: { margin: '0 0 12px' } }, 'All settled: ' + settled.map(p => p.name).join(', ')));
     el.append(card('History', null, d.rows.length ? loanTable(d.rows, true) : h('p', { class: 'muted' }, 'Nothing yet.')));
@@ -520,7 +520,7 @@
   // ══════════════ Accounts ══════════════
   async function vAccounts() {
     const d = await api('accounts'); META = d.meta;
-    const rows = d.rows.filter(a => ST.showArch || !a.archived); const arch = d.rows.filter(a => a.archived).length;
+    const rows = d.rows.filter(a => a.kind !== 'person' && (ST.showArch || !a.archived)); const arch = d.rows.filter(a => a.archived && a.kind !== 'person').length;
     const el = h('div', {}, head('Accounts', 'Where your money sits', arch ? btn(ST.showArch ? 'Hide archived' : `Show archived (${arch})`, 'ghost', () => { ST.showArch = !ST.showArch; reload(); }) : null, btn('New account', 'primary', () => accDialog(), 'plus')));
     if (!rows.length) { el.append(card(null, null, h('div', { class: 'empty' }, h('h2', {}, 'No accounts yet'), h('p', {}, 'Add the places your money sits — bank, cash, wallet.')))); return el; }
     el.append(h('div', { class: 'g gauto rise' }, rows.map(a => {
