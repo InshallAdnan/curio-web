@@ -288,7 +288,7 @@
       { k: 'amount', label: 'Amount', type: 'amount', ph: '10,000', half: true },
       { k: 'account', label: 'Which account (optional)', type: 'select', options: [['', 'No account — just a record'], ...own.map(a => [String(a.id), a.name])], half: true },
       { k: 'date', label: 'Date', type: 'date', half: true },
-      { k: 'note', label: 'Note', ph: 'e.g. October Adobe subscription', half: true }],
+      { k: 'note', label: 'What for', ph: 'e.g. Adobe Sub Nov', half: true }],
       { person: person || '', what: what || 'lent', amount: amount ? String(amount / 100) : '', account: account ? String(account) : '', date: entry ? entry.date : today(), note: entry ? entry.note : '' },
       async (v) => { if (entry) { v.id = entry.transfer; v.book = entry.book; v.event = entry.event; } await api('udhaar_add', v); toast('Saved'); await reload(); },
       { extra: del, onBuild: (body) => { body.append(dl); body.elements.person.setAttribute('list', 'udppl'); } });
@@ -314,12 +314,11 @@
     return udhaarDialog(null, null, null, null, r);
   }
   function loanTable(rows, showPerson) {
-    return h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'What'), showPerson ? h('th', {}, 'Person') : null, h('th', {}, 'Account'), h('th', {}, 'Note'), h('th', { class: 'right' }, 'Amount'))),
+    return h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'What'), h('th', {}, showPerson ? 'For' : 'Note'), h('th', {}, 'Account'), h('th', { class: 'right' }, 'Amount'))),
       h('tbody', {}, rows.map(r => h('tr', { onclick: () => { $('.scrim') && $('.scrim').remove(); openLoan(r); } },
         h('td', { class: 'sm nowrap' }, nice(r.date)), h('td', { class: 't' }, h('span', { class: 'chip ' + ({ lent: 'green', borrowed: 'red' }[r.what] || '') }, r.label)),
-        showPerson ? h('td', {}, r.person) : null,
+        h('td', { class: 't' }, showPerson ? r.person + (r.note ? ' — ' + r.note : '') : (r.note || '')),
         h('td', { class: 'sm' }, h('span', { class: 'row', style: { gap: '6px' } }, dot(r.account_color || 'var(--muted)', 8), r.account)),
-        h('td', { class: 'muted', 'data-m': 'hide' }, r.note || ''),
         h('td', { class: 'amt right nowrap ' + ({ lent: 'income', borrowed: 'expense' }[r.what] || 'muted'), style: { fontWeight: 700 } }, fmt(r.amount, r.currency))))));
   }
 
