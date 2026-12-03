@@ -64,10 +64,18 @@ def direct(stmts):
 
 
 # ───────────────────────── pages (pages_ui.py) ─────────────────────────
+_PC_FILE = re.compile(r'file:///[^"\'\n)\\]*?/pages/files/([\w.-]+)')
+
+
+def _web(v):
+    """10.66: a picture link that still points at the PC (file:///…/pages/files/x) is shown from the web copy"""
+    return _PC_FILE.sub(lambda m: '/api/file/' + m.group(1), v) if isinstance(v, str) and 'file:///' in v else v
+
+
 def _row(r, content=False):
-    d = {'id': r['id'], 'title': r['title'] or 'Untitled', 'icon': r['icon'], 'coverImage': r['cover'], 'parentId': r['parent'],
+    d = {'id': r['id'], 'title': r['title'] or 'Untitled', 'icon': r['icon'], 'coverImage': _web(r['cover']), 'parentId': r['parent'],
          'isArchived': bool(r['archived']), 'isPublished': bool(r['published']), 'updatedAt': r['updated']}
-    if content: d['content'] = r['content']; d['db'] = r['db']
+    if content: d['content'] = _web(r['content']); d['db'] = r['db']
     return d
 
 
@@ -85,9 +93,9 @@ def _db(r):
 
 def _rowdict(r):
     m = _IMG.search(r['content'] or '')
-    return {'id': r['id'], 'title': r['title'] if r['title'] != 'Untitled' else '', 'icon': r['icon'], 'coverImage': r['cover'],
-            'props': json.loads(r['props'] or '{}'), 'created': r['created'], 'updated': r['updated'], 'sort': r['sort'],
-            'thumb': m.group(1) if m else None}
+    return {'id': r['id'], 'title': r['title'] if r['title'] != 'Untitled' else '', 'icon': r['icon'], 'coverImage': _web(r['cover']),
+            'props': json.loads(_web(r['props']) or '{}'), 'created': r['created'], 'updated': r['updated'], 'sort': r['sort'],
+            'thumb': _web(m.group(1)) if m else None}
 
 
 def db_list():

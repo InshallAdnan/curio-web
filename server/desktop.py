@@ -142,7 +142,7 @@ PUSH_TABLES = {
     'tracker': {n for n in tracker.NAMES if n not in ('activity', 'ai_chat')},
 }
 _STMT = re.compile(r'^\s*(INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+"?(\w+)"?', re.I)
-LOCAL_FILE = re.compile(r'file:///[^"\'\s)\\]*?/pages/files/([\w.-]+)')
+LOCAL_FILE = re.compile(r'file:///[^"\'\n)\\]*?/pages/files/([\w.-]+)')          # 10.66: folders with a space too
 
 
 def _clean(part, sql):

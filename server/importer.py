@@ -49,7 +49,7 @@ def handle(step, b, only_if_empty=False):
         if b['domain'] == 'pages':
             # pictures were file:///…/pages/files/<name> on the PC — on the web they are /api/file/<name>
             def fix(c):
-                pat = re.compile(r'file:///[^"\')\s]*?/pages/files/([\w.-]+)')
+                pat = re.compile(r'file:///[^"\')\n]*?/pages/files/([\w.-]+)')
                 n = 0
                 for row in c.execute("SELECT id, content, cover FROM docs WHERE content LIKE '%/pages/files/%' OR cover LIKE '%/pages/files/%'").fetchall():
                     c.execute('UPDATE docs SET content=?, cover=? WHERE id=?', (pat.sub(r'/api/file/\1', row['content'] or '') or row['content'],
