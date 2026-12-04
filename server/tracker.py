@@ -375,7 +375,7 @@ def _spark(c):
 
 
 def inspo_view(c, a):
-    return dict(goals=M.goals(c, 'goal'), dreams=M.goals(c, 'dream'), notes=[x for x in M.inspo_items(c) if x['kind'] == 'quote'],
+    return dict(goals=M.goals(c, 'goal'), dreams=M.goals(c, 'dream'), notes=[x for x in M.inspo_items(c) if x['kind'] in ('quote', 'image', 'video', 'media', 'link')],
                 sections=M.inspo_sections(c), spark=_spark(c), view=M.setting(c, 'goal_view') or 'list', year=M.today().year)
 
 
@@ -422,6 +422,8 @@ def call(op, args):
             import docs_web; docs_web.goal_pages(); out = _j(run(lambda c: fn(c, args or {})))
             th = docs_web.thumbs([g.get('page_id') for g in out['goals'] if g.get('page_id')])
             for g in out['goals']: g['pic'] = th.get(g.get('page_id') or '')
+            md = docs_web.media([x.get('page_id') for x in out['notes'] if x.get('kind') in ('image', 'video', 'media')])
+            for x in out['notes']: x['media'] = md.get(x.get('page_id') or '')
         except Exception:
             import logging; logging.exception('docs goals')
         return out

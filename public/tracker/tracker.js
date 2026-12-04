@@ -437,12 +437,22 @@
     const bar = h('div', { class: 'row wrapr', style: { margin: '6px 0 10px' } }, seg([[null, 'All'], ...secs.map(s => [s, s])], IN.sec, (k) => { IN.sec = k; draw(); }),
       IN.sec ? h('button', { class: 'btn sm soft', onclick: () => sectionMenu(IN.sec, secs) }, '⋯') : null, h('div', { class: 'grow' }),
       h('button', { class: 'btn primary sm', onclick: () => noteForm({ section: IN.sec || secs[0] }) }, '+ Quote / note'));
-    const board = h('div', { class: 'masonry' }, ...notes.map(n => h('div', { class: 'note', style: { background: n.color || NOTE[n.id % NOTE.length] }, onclick: () => noteForm(n) },
-      n.title ? h('b', {}, n.title) : null, n.text ? h('i', {}, n.text) : null,
-      h('div', { class: 'nmeta' }, [IN.sec ? '' : n.section, dt(n.created)].filter(Boolean).join(' · '), n.page_id ? h('span', { class: 'pill', style: { '--c': 'var(--accent)' } }, 'Page') : null))));
-    p.replaceChildren(h('div', { class: 'faint', style: { marginBottom: '8px' } }, 'Pictures and videos of your Vision Board stay on the PC; here you have your goals, dreams and note cards.'),
+    const meta = (n) => h('div', { class: 'nmeta' }, [IN.sec ? '' : n.section, dt(n.created)].filter(Boolean).join(' · '), n.page_id && n.page_id !== '-' ? h('span', { class: 'pill', style: { '--c': 'var(--accent)' } }, 'Page') : null);
+    const mcard = (n) => {                                        // 10.68: pictures and videos (from each card's page in Docs › Vision Board)
+      const m = n.media; const page = n.page_id && n.page_id !== '-';
+      const pic = m ? (m.kind === 'video' ? h('div', { class: 'mvid' }, h('video', { src: m.url, muted: true, playsinline: true, preload: 'metadata' }), h('span', { class: 'mplay' }, '▶'))
+                         : h('img', { src: m.url, loading: 'lazy', alt: n.title || '' }))
+        : h('div', { class: 'mnone' }, page ? 'Picture is coming…' : 'Picture is still on the PC — open Curio there once');
+      return h('div', { class: 'mcard', onclick: () => page ? openDoc(n.page_id, n.title || n.section) : null }, pic,
+        n.title ? h('b', {}, n.title) : null, n.text ? h('div', { class: 'mtext' }, n.text) : null, meta(n));
+    };
+    const lcard = (n) => h('div', { class: 'mcard', onclick: () => n.url && window.open(n.url, '_blank', 'noopener') },
+      h('b', { style: { color: 'var(--accent)' } }, '↗ ' + (n.title || 'Link')), h('div', { class: 'mtext' }, n.url || ''), meta(n));
+    const board = h('div', { class: 'masonry' }, ...notes.map(n => n.kind === 'quote' ? h('div', { class: 'note', style: { background: n.color || NOTE[n.id % NOTE.length] }, onclick: () => noteForm(n) },
+      n.title ? h('b', {}, n.title) : null, n.text ? h('i', {}, n.text) : null, meta(n)) : n.kind === 'link' ? lcard(n) : mcard(n)));
+    p.replaceChildren(h('div', { class: 'faint', style: { marginBottom: '8px' } }, 'Your goals, dreams and the pictures, videos and lines that keep you going. Tap a picture to open its page.'),
       h('div', { class: 'ins' }, h('div', {}, gcard, dcard), sparkCard(d.spark)),
-      h('h2', { style: { margin: '18px 0 2px' } }, 'Vision Board'), h('div', { class: 'faint' }, 'Pictures, videos, lines and quotes that keep you going — in your own sections.'), bar, notes.length ? board : h('div', { class: 'card empty' }, 'No note cards here yet.'));
+      h('h2', { style: { margin: '18px 0 2px' } }, 'Vision Board'), h('div', { class: 'faint' }, 'Pictures, videos, lines and quotes that keep you going — in your own sections.'), bar, notes.length ? board : h('div', { class: 'card empty' }, 'Nothing here yet.'));
   };
   function sparkCard(s) {
     const it = s.item; const left = s.left;

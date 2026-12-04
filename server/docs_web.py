@@ -148,6 +148,22 @@ def card_page(iid):
     return dict(page_id=res['pid'])
 
 
+MEDIA = re.compile(r'"type":\s*"(image|video)"\s*,\s*"props":\s*\{[^{}]*?"url":\s*"([^"]+)"')
+
+
+def media(pids):
+    """10.68: the first picture or video on each page → {page id: {kind, url}} (Tracker › Inspo on the web)"""
+    pids = [p for p in pids if p and p != '-']
+    if not pids: return {}
+    def go():
+        out = {}
+        for pid in pids:
+            d = PG.get_doc(pid); m = MEDIA.search((d or {}).get('content') or '')
+            if m and not m.group(2).startswith('file:'): out[pid] = {'kind': m.group(1), 'url': m.group(2)}
+        return out
+    return PG.run(go)
+
+
 def thumbs(pids):
     """the first picture on each page (a goal's picture on the web)"""
     if not pids: return {}
