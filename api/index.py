@@ -6,7 +6,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 for p in (os.path.join(HERE, '..', 'server'), os.path.join(os.getcwd(), 'server')):
     if os.path.isdir(p) and p not in sys.path: sys.path.insert(0, os.path.abspath(p))
 
-os.environ.setdefault('TZ', os.environ.get('CURIO_TZ', 'Asia/Karachi'))      # "today" is your day, not the server's
+# "today" is your day, not the server's. 10.69: the server already has TZ=:UTC set, so setdefault never changed it (reminders
+# came 5 hours late) — set it for real; without the zone files, a fixed +05:00 does the same for Pakistan.
+_tz = os.environ.get('CURIO_TZ', 'Asia/Karachi')
+os.environ['TZ'] = _tz if os.path.exists('/usr/share/zoneinfo/' + _tz) else {'Asia/Karachi': 'PKT-5'}.get(_tz, _tz)
 try: time.tzset()
 except AttributeError: pass
 
@@ -105,6 +108,7 @@ def app(env, start):
             import push, tracker
             if not r.q.get('key') or r.q.get('key') != push.tick_key(): return send('403 Forbidden', {'error': 'wrong key'})
             out = tracker.tick()
+            print('tick', json.dumps({k: out.get(k) for k in ('due', 'sent', 'phones', 'at')}), flush=True)
             try:                                                      # 10.61: WhatsApp → Ask AI (only when a key is saved)
                 import wa; out['whatsapp'] = wa.tick()
             except Exception as e: out['whatsapp'] = {'error': str(e)[:200]}

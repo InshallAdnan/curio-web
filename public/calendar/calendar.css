@@ -155,3 +155,10 @@ svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.
 .dt-done input { width: 18px; height: 18px; margin-top: 4px; accent-color: var(--text); }
 .dt-done .x { text-decoration: line-through; color: var(--muted); }
 .dt-sel { padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; }
+
+/* Tracker › Tasks › Calendar (?only=tasks) */
+html.only #left, html.only #right { display: none !important; }
+html.only.has-sel #right { display: block !important; position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-height: 60vh; z-index: 70; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
+@media (min-width: 900px) { html.only.has-sel #right { left: auto; width: 320px; top: 0; max-height: none; border-radius: 0; border-left: 1px solid var(--line); } }
+.pill { white-space: nowrap; }
+@media (max-width: 600px) { html.only .bar { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 0; padding-bottom: 8px; } html.only .bar h1 { flex-basis: 100%; } }

@@ -210,7 +210,7 @@ def task_info(c, a):
 
 
 # ───────────────────────── Ask AI about a day (the chat is saved, and the AI reads the earlier chats) ─────────────────────────
-AI_SYSTEM = ('You are the user’s kind, honest productivity coach inside their Curio Tracker. Answer in simple Roman Urdu mixed with English, short (max 8 lines), '
+AI_SYSTEM = ('You are the user’s kind, honest productivity coach inside their Curio Tracker. Answer in English if the user wrote English; otherwise in simple Roman Urdu mixed with English (never Urdu or Hindi script). Short (max 8 lines), '
              'specific to the data. Breaks and meals are fine. Never moralise. You remember the earlier chat messages given to you: use what the user told you there '
              '(their reasons, preferences, what counts as work for them) and do not ask again. Compare with the last days when it helps. '
              'This is the web: screen time is only recorded on the user’s PC, so a day without screen data is NOT a day of no work — never compare minutes against such days. '
@@ -482,4 +482,6 @@ def tick():
                 M.nudge_fired(c, n['id'], at); items.append((n['text'], '', 'nudge', '/#/tracker'))
         return len(items)
     run(go)
-    return dict(due=len(items), sent=push.notify(items) if items else 0, at=at.isoformat(timespec='seconds'))
+    try: phones = len(push.subs())
+    except Exception: phones = None
+    return dict(due=len(items), sent=push.notify(items) if items else 0, at=at.isoformat(timespec='seconds'), phones=phones)

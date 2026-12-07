@@ -116,6 +116,7 @@ def notify(items):
         st = _send(s['endpoint'], d, pub)
         if st in (404, 410): unsubscribe(s['endpoint'])
         elif 200 <= st < 300: sent += 1; _db([('UPDATE push_subs SET last=? WHERE endpoint=?', (now, s['endpoint']))])
+        else: print('push failed', st, s['endpoint'][:60], flush=True)
     return sent
 
 

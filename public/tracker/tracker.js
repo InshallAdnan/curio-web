@@ -103,29 +103,14 @@
   };
 
   // 🎙 speak instead of typing (the browser turns speech into text; language as on Ask AI)
-  function micBtn(input, onDone) {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const b = h('button', { class: 'btn mic', title: 'Speak instead of typing — press again to stop and send' }, '🎙');
-    if (!SR) { b.onclick = () => toast('Speaking works in Chrome or Edge.'); return b; }
-    let rec = null, base = '', fin = '';
-    b.onclick = () => {
-      if (rec) { rec.stop(); return; }
-      rec = new SR(); let lang = 'ur-PK'; try { lang = localStorage.getItem('curio-voice-lang') || 'ur-PK'; if (lang === 'hi-IN' && !localStorage.getItem('curio-voice-lang2')) lang = 'ur-PK'; } catch (e) { /* default */ }
-      rec.lang = lang; rec.interimResults = true; rec.continuous = true; base = input.value ? input.value.trim() + ' ' : ''; fin = '';
-      rec.onresult = (e) => { let mid = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t + ' '; else mid += t; } input.value = (base + fin + mid).trimStart(); };
-      rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('The browser is blocking the microphone: lock icon next to the address › Microphone › Allow.'); else if (e.error === 'no-speech') toast('No speech heard.'); };
-      rec.onend = () => { rec = null; b.classList.remove('on'); b.textContent = '🎙'; if (input.value.trim()) onDone(); };
-      try { rec.start(); b.classList.add('on'); b.textContent = '■'; toast('Listening… press ■ when you are done'); } catch (e) { rec = null; toast(e.message); }
-    };
-    return b;
-  }
+  function micBtn(input, onDone) { return window.CurioVoice ? CurioVoice.mic(input, onDone, { h, toast }) : h('span'); }   // 10.69: /voice.js
 
   // ── Ask AI about a day: the chat is saved, and the AI reads your earlier chats and your last 7 days before it answers ──
   async function aiCard(day) {
     const box = h('div', { class: 'card' });
     const fill = (d) => {
       const q = inp('', d.chat.length ? 'Reply…' : 'e.g. Why did my evening go off track?');
-      const go = h('button', { class: 'btn primary', onclick: async () => {
+      const go = h('button', { class: 'btn primary', onclick: async () => { if (window.CurioVoice) CurioVoice.stopAll(false);
         go.disabled = true; go.textContent = 'Thinking…';
         try { fill(await api('ai_ask', { day, question: q.value })); } catch (e) { toast(e.message); go.disabled = false; go.textContent = 'Ask'; }
       } }, 'Ask');
@@ -174,9 +159,16 @@
     const top = h('div', { class: 'row wrapr', style: { margin: '10px 0' } }, dateNav(TK.day, (v) => { TK.day = v; draw(); }, { step: TK.span === 'week' ? 7 : 1, label: wlab,
       isNow: () => TK.span === 'week' ? monOf(iso(new Date())) === start : TK.day === iso(new Date()) }),
       seg([['day', 'Day'], ['week', 'Week']], TK.span, (k) => { TK.span = k; draw(); }), h('div', { class: 'grow' }),
-      seg([['list', 'List'], ['table', 'Table']], TK.view, (k) => { TK.view = k; draw(); }),
+      seg([['list', 'List'], ['table', 'Table'], ['calendar', 'Calendar']], TK.view, (k) => { TK.view = k; draw(); }),
       h('button', { class: 'btn primary', onclick: () => taskForm({ day: TK.day, area_id: TK.area }) }, '+ Task'));
     const els = [bar, top];
+    if (TK.view === 'calendar') {                                     // the same calendar as Calendar, with only your tasks (drag to move, drag on empty time = new task)
+      const th = document.documentElement.dataset.theme || '';
+      els.splice(1, 1, h('div', { class: 'row wrapr', style: { margin: '10px 0' } }, h('div', { class: 'grow faint' }, 'Drag a task to move it · drag on an empty time to add one'),
+        seg([['list', 'List'], ['table', 'Table'], ['calendar', 'Calendar']], TK.view, (k) => { TK.view = k; draw(); })));
+      els.push(h('iframe', { class: 'tcal', src: '/calendar/?only=tasks' + (th ? '&theme=' + th : ''), title: 'Tasks calendar' }));
+      p.replaceChildren(...els); return;
+    }
     const row = (x, withDay) => h('div', { class: 'item' + (x.done ? ' done' : '') + (x.late ? ' lateit' : ''), onclick: () => taskForm(x) },
       chk(x.done, x.color, (on) => act('task_done', { id: x.id, on }, on ? 'Done ✓' : 'Opened again')),
       h('div', { class: 't' }, h('b', {}, x.title), h('small', {}, [x.area, whenTxt(x, withDay)].filter(Boolean).join('  ·  '))));

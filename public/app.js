@@ -470,33 +470,8 @@
     }).join('');
   }
   // ── voice: speak instead of typing (the browser turns speech into text), and listen to an answer ──
-  const VOICE_LANGS = [['ur-PK', 'Urdu (اردو)'], ['en-US', 'English (US)'], ['en-IN', 'English (India)'], ['hi-IN', 'Hindi (हिंदी)']];
-  // the voice language: Urdu by default (Hindi wrote even English words in Devanagari); 'hi-IN' saved by the old default becomes Urdu once
-  const voiceLang = (v) => { try { if (v) localStorage.setItem('curio-voice-lang', v); else if (!localStorage.getItem('curio-voice-lang2')) { localStorage.setItem('curio-voice-lang2', '1'); if ((localStorage.getItem('curio-voice-lang') || 'hi-IN') === 'hi-IN') localStorage.setItem('curio-voice-lang', 'ur-PK'); } return localStorage.getItem('curio-voice-lang') || 'ur-PK'; } catch (e) { return 'ur-PK'; } };
-  function micButton(input, onDone) {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const b = h('button', { class: 'btn mic', title: 'Speak instead of typing — press again to stop and send (right-click: language)' }, '🎙');
-    if (!SR) { b.title = 'Speaking needs Chrome or Edge on this device'; b.onclick = () => toast('Speaking works in Chrome or Edge. In this browser, type instead.'); return b; }
-    let rec = null, base = '', final = '', stopped = false;
-    const reset = () => { rec = null; b.classList.remove('on'); b.textContent = '🎙'; };
-    b.onclick = () => {
-      if (rec) { stopped = true; rec.stop(); return; }
-      rec = new SR(); rec.lang = voiceLang(); rec.interimResults = true; rec.continuous = true; base = input.value ? input.value.trim() + ' ' : ''; final = ''; stopped = false;
-      rec.onresult = (e) => { let mid = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += t + ' '; else mid += t; }
-        input.value = (base + final + mid).trimStart(); input.dispatchEvent(new Event('input')); };
-      rec.onerror = (e) => {
-        const m = { 'not-allowed': 'The browser is blocking the microphone. Click the lock icon next to the address › Microphone › Allow, then press 🎙 again.',
-          'service-not-allowed': 'The browser is blocking the microphone. Click the lock icon next to the address › Microphone › Allow, then press 🎙 again.',
-          'no-speech': 'No speech heard — press 🎙 and speak.', 'audio-capture': 'No microphone was found on this device.', 'network': 'Speech needs the internet — check the connection.' }[e.error];
-        if (m) toast(m); stopped = true;
-      };
-      rec.onend = () => { const was = stopped; reset(); if (input.value.trim() && was !== null) onDone && onDone(); };
-      try { rec.start(); b.classList.add('on'); b.textContent = '■'; toast('Listening… press ■ when you are done'); } catch (e) { reset(); toast('The microphone could not start: ' + e.message); }
-    };
-    b.oncontextmenu = (e) => { e.preventDefault(); const cur = voiceLang(); const pick = prompt('Speaking language:\n' + VOICE_LANGS.map(([k, t], i) => `${i + 1}. ${t}${k === cur ? '  ✓' : ''}`).join('\n') + '\n\nType 1–' + VOICE_LANGS.length, '');
-      const i = parseInt(pick, 10) - 1; if (VOICE_LANGS[i]) { voiceLang(VOICE_LANGS[i][0]); toast('Speaking language: ' + VOICE_LANGS[i][1]); } };
-    return b;
-  }
+  // 10.69: voice typing lives in /voice.js (English + Roman Urdu by default; the mic always switches off)
+  const micButton = (input, onDone) => window.CurioVoice ? CurioVoice.mic(input, onDone, { h, toast }) : h('span');
   function speakButton(getText) {
     if (!('speechSynthesis' in window)) return null;
     const b = h('button', { class: 'btn ghost sm speak', title: 'Listen to this answer' }, '🔊 Listen');
@@ -611,6 +586,7 @@
       modelTag.textContent = status.state === 'ready' ? 'ChatGPT' + (status.model ? ' · ' + status.model : '') + (status.email ? ' · ' + status.email : '') : '';
     }
     async function go() {
+      if (window.CurioVoice) CurioVoice.stopAll(false);
       const text = input.value.trim(); if (!text || busy) return;
       busy = true; send.disabled = true; input.value = ''; input.style.height = 'auto';
       if (!cur) { log.replaceChildren(); cur = { id: null, msgs: [] }; }

@@ -136,3 +136,6 @@ label.l { display: block; font-size: 12.5px; color: var(--muted); font-weight: 6
 .mcard .nmeta { margin: 6px 4px 0; font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .mvid { position: relative; } .mplay { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: grid; place-items: center; font-size: 16px; pointer-events: none; }
 .mnone { padding: 26px 10px; text-align: center; color: var(--muted); font-size: 12px; background: var(--card2); border-radius: 10px; }
+
+/* Tasks › Calendar */
+.tcal { width: 100%; height: calc(100dvh - 210px); min-height: 460px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); display: block; }

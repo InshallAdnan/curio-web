@@ -47,6 +47,9 @@
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
   const ampm = (d) => { let H = d.getHours(), M = d.getMinutes(); const ap = H >= 12 ? 'PM' : 'AM'; H = H % 12 || 12; return M ? `${H}:${pad(M)} ${ap}` : `${H} ${ap}`; };
 
+  // Tracker › Tasks › Calendar opens this page with ?only=tasks: just the tasks, no side panels; a new block is a task
+  const ONLY = new URLSearchParams(location.search).get('only');
+  if (ONLY) document.documentElement.classList.add('only');
   // ── state ──
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('curio-cal-' + k)); localStorage.setItem('curio-cal-' + k, JSON.stringify(v)); } catch (e) { return null; } };
   const S = { mode: store('mode') || (innerWidth < 600 ? 'days' : 'week'), days: store('days') || 3, anchor: startOfDay(new Date()), data: null, sel: null, undo: [], left: store('left') !== false, right: store('right') !== false, miniMonth: null, accounts: null };
@@ -88,7 +91,7 @@
     const [a, b] = range();
     try { S.data = await cal('view', { start: ymd(a), end: ymd(b) }); }
     catch (e) { toast(e.message); return; }
-    EV = S.data.events.map(norm).filter(trkOn).sort((x, y) => x.s - y.s || (x.source === 'daily_total') - (y.source === 'daily_total'));
+    EV = S.data.events.map(norm).filter(ONLY === 'tasks' ? (e => e.isMd && e.mkind === 'task') : trkOn).sort((x, y) => x.s - y.s || (x.source === 'daily_total') - (y.source === 'daily_total'));
     if (S.sel && !EV.find(e => e.id === S.sel)) S.sel = null;
     render();
   }
@@ -101,14 +104,14 @@
     const title = S.mode === 'month' ? `${MONTHS[S.anchor.getMonth()]} ${S.anchor.getFullYear()}` : (a.getMonth() === b.getMonth() ? `${MONTHS[a.getMonth()]} ${a.getFullYear()}` : `${MONTHS[a.getMonth()].slice(0, 3)} – ${MONTHS[b.getMonth()].slice(0, 3)} ${b.getFullYear()}`);
     const viewName = { day: 'Day', week: 'Week', month: 'Month', days: S.days + ' days' }[S.mode];
     put(bar, 
-      h('button', { class: 'ib', title: 'Show / hide calendars  ( [ )', onclick: () => togglePanel('left') }, ic('panelL')),
+      ONLY ? null : h('button', { class: 'ib', title: 'Show / hide calendars  ( [ )', onclick: () => togglePanel('left') }, ic('panelL')),
       h('h1', {}, title), S.mode !== 'month' ? h('span', { class: 'wk' }, 'W' + isoWeek(a)) : null, h('div', { class: 'grow' }),
       h('button', { class: 'pill', onclick: (e) => menu(e.currentTarget, [['Day', 'D or 1', () => setMode('day')], ['Week', 'W or 0', () => setMode('week')], ['Month', 'M', () => setMode('month')], '-',
         ...[2, 3, 4, 5, 7].map(n => [`${n} days`, String(n), () => setMode('days', n)])]) }, viewName, ic('down')),
       h('button', { class: 'pill', title: 'Today  (T)', onclick: () => { S.anchor = startOfDay(new Date()); load(); } }, 'Today'),
       h('div', { class: 'nav' }, h('button', { title: 'Previous  (K / ←)', onclick: () => shift(-1) }, ic('left')), h('button', { title: 'Next  (J / →)', onclick: () => shift(1) }, ic('right'))),
-      h('button', { class: 'new', title: 'New event  (N)', onclick: () => newEvent(roundNow(), null, false) }, '+  New'),
-      h('button', { class: 'ib', title: 'Show / hide details  ( ] )', onclick: () => togglePanel('right') }, ic('panelR')));
+      h('button', { class: 'new', title: ONLY ? 'New task  (N)' : 'New event  (N)', onclick: () => newEvent(roundNow(), null, false) }, ONLY ? '+  Task' : '+  New'),
+      ONLY ? null : h('button', { class: 'ib', title: 'Show / hide details  ( ] )', onclick: () => togglePanel('right') }, ic('panelR')));
   }
   function togglePanel(w) {
     if (innerWidth < 900 && w === 'left') { $('#left').classList.toggle('open'); return; }
@@ -332,7 +335,7 @@
   }
 
   // ── details (right) ──
-  function select(id) { S.sel = id; $$('.sel').forEach(x => x.classList.remove('sel')); $$(`[data-id="${CSS.escape(id)}"]`).forEach(x => x.classList.add('sel')); renderRight(); }
+  function select(id) { S.sel = id; document.documentElement.classList.toggle('has-sel', !!id && !!ONLY); $$('.sel').forEach(x => x.classList.remove('sel')); $$(`[data-id="${CSS.escape(id)}"]`).forEach(x => x.classList.add('sel')); Promise.resolve(renderRight()).then(() => { if (ONLY && id) $('#right').prepend(h('button', { class: 'ib', style: { float: 'right' }, title: 'Close', onclick: () => select(null) }, '✕')); }); }
   async function renderRight() {
     const R = $('#right'); R.classList.toggle('hide', !S.right);
     const e = EV.find(x => x.id === S.sel);
@@ -430,7 +433,26 @@
   const goPages = (doc) => goTop('pages', doc);
 
   // ── new event ──
+  async function newTask(start, end, allDay) {                     // ?only=tasks: a Tracker task on that day / time
+    end = end || new Date(start.getTime() + 3600e3);
+    const t = h('input', { type: 'text', placeholder: 'Task' }); const err = h('div', { class: 'err' });
+    const a = h('input', { type: allDay ? 'date' : 'datetime-local', value: allDay ? ymd(start) : ymdhm(start) });
+    const close = () => { sc.remove(); dl.remove(); };
+    const ok = h('button', { class: 'new', onclick: async () => {
+      err.textContent = ''; ok.disabled = true;
+      try {
+        const v = a.value; const mins = allDay ? 30 : Math.max(15, Math.round((end - start) / 6e4));
+        await trk('task_save', { task: { title: t.value, day: v.slice(0, 10), time: !allDay && v.length > 10 ? v.slice(11, 16) : null, minutes: mins, remind: !allDay ? 10 : -1 } });
+        close(); toast('Added'); load(); try { parent.postMessage('curio-tasks-changed', '*'); } catch (x) { /* alone */ }
+      } catch (x) { err.textContent = x.message; ok.disabled = false; } } }, 'Add task');
+    const sc = h('div', { class: 'scrim', onclick: close });
+    const dl = h('div', { class: 'dlg' }, t, a, err, h('div', { class: 'acts' }, h('button', { class: 'pill', onclick: close }, 'Cancel'), ok));
+    document.body.append(sc, dl); t.focus();
+    t.addEventListener('keydown', (k) => { if (k.key === 'Enter') ok.click(); if (k.key === 'Escape') close(); });
+  }
+
   async function newEvent(start, end, allDay) {
+    if (ONLY === 'tasks') return newTask(start, end, allDay);
     const cals = (S.data && S.data.calendars || []).filter(c => c.on);
     if (!S.accounts) S.accounts = await fin('meta').then(m => m.accounts.filter(a => !a.archived)).catch(() => []);
     end = end || (allDay ? start : new Date(start.getTime() + 3600e3));
@@ -516,7 +538,7 @@
     else if (/^[2-9]$/.test(K)) setMode('days', +K); else if (K === 't') { S.anchor = startOfDay(new Date()); load(); }
     else if (K === 'j' || K === 'arrowright') shift(1); else if (K === 'k' || K === 'arrowleft') shift(-1);
     else if (K === 'n') newEvent(roundNow(), null, false); else if (K === '[') togglePanel('left'); else if (K === ']') togglePanel('right');
-    else if (K === 'escape') { S.sel = null; $$('.sel').forEach(x => x.classList.remove('sel')); renderRight(); }
+    else if (K === 'escape') { S.sel = null; document.documentElement.classList.remove('has-sel'); $$('.sel').forEach(x => x.classList.remove('sel')); renderRight(); }
     else if (K === 'delete' || K === 'backspace') { const e = EV.find(x => x.id === S.sel); if (e && e.isMd && e.mkind === 'task') { k.preventDefault(); delTask(e); } }
   });
   setInterval(() => { const n = $('.now'); if (n) { const t = new Date(); n.style.top = (t.getHours() * 60 + t.getMinutes()) / 60 * HOUR + 'px'; } }, 60000);
