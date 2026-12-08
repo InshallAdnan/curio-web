@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Morrow is a free, open source, local first workspace for notes and ideas."
+    />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Morrow</title>
+    <script>
+/* Curio Web: Morrow talks to Curio's server like it does on the desktop; your pages are the same as in Docs (both ways) */
+window.__CURIO_MORROW__ = { token: (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)), version: 'Curio Web', dataPath: '', web: true };
+fetch('/api/me', { credentials: 'same-origin' }).then(function (r) { if (r.status === 401) location.href = '/api/auth/login'; }).catch(function () {});
+</script>
+    <script type="module" crossorigin src="./assets/index-y7u0Ulv3.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Dd_uD5pT.js">
+    <link rel="modulepreload" crossorigin href="./assets/ui-CVOe1n-p.js">
+    <link rel="modulepreload" crossorigin href="./assets/preload-helper-CRzLMJPS.js">
+    <link rel="modulepreload" crossorigin href="./assets/i18n-DVoKGtSE.js">
+    <link rel="modulepreload" crossorigin href="./assets/jsx-runtime-D-uXAUkj.js">
+    <link rel="modulepreload" crossorigin href="./assets/Emoji-BtYxr4Zl.js">
+    <link rel="modulepreload" crossorigin href="./assets/katex-DaTn5cot.js">
+    <link rel="modulepreload" crossorigin href="./assets/primitives-CWCIUgRF.js">
+    <link rel="modulepreload" crossorigin href="./assets/PageLink-CSYJzfkL.js">
+    <link rel="modulepreload" crossorigin href="./assets/canvasImage-DKQXlBvW.js">
+    <link rel="modulepreload" crossorigin href="./assets/panel-left-open-BSW1RA5n.js">
+    <link rel="modulepreload" crossorigin href="./assets/Sidebar-_l0bkXfM.js">
+    <link rel="modulepreload" crossorigin href="./assets/labels-BY7KATgb.js">
+    <link rel="modulepreload" crossorigin href="./assets/loader-circle-YKC92nxN.js">
+    <link rel="modulepreload" crossorigin href="./assets/minus-CCUDz5Gp.js">
+    <link rel="modulepreload" crossorigin href="./assets/extensions-CAKdJTxd.js">
+    <link rel="modulepreload" crossorigin href="./assets/Popover-nkB_nI6c.js">
+    <link rel="modulepreload" crossorigin href="./assets/Select-CqCHIVq8.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-oTtqpZsa.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- says what to update when the web view is too old for morrow, rather than a blank window -->
+    <script src="./webview-check.js"></script>
+  </body>
+</html>

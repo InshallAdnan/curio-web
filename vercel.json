@@ -18,6 +18,10 @@
       "destination": "/api/index?__p=:path*"
     },
     {
+      "source": "/curio/:path*",
+      "destination": "/api/index?__p=curio/:path*"
+    },
+    {
       "source": "/p/:slug",
       "destination": "/api/index?__p=p/:slug"
     }

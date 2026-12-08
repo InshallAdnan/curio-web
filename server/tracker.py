@@ -4,7 +4,7 @@ on your web database, so the same tasks, check-ins, habits, sleep, NoFap, nudges
 POST /api/tracker {"op": "...", "args": {...}} → {"ok": true, "data": ...} or {"error": "..."}
 Tables live next to Finance and Pages with a "md_" in front of their names (Finance already has `settings` and `goals`);
 the desktop code is unchanged — every SQL it runs gets the prefix on the way in."""
-import base64, json, os, re, sqlite3, sys, tempfile, types
+import base64, json, os, re, sqlite3, sys, tempfile, time, types
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -386,8 +386,40 @@ def goal_save(c, a):
     return M.save_goal(c, v)
 
 
+def _plan(c):
+    """10.69: the Plan panel (same as the desktop): Focus list; the old raw ideas become tasks without a date"""
+    try: d = json.loads(M.setting(c, 'plan_data') or '{}')
+    except ValueError: d = {}
+    d.setdefault('raw', []); d.setdefault('focus', []); d.setdefault('note', {})
+    if d['raw']:
+        for x in d['raw']: M.save_task(c, {'title': (x.get('text') or 'Task')[:300], 'area_id': x.get('board'), 'day': None, 'time': None, 'minutes': 60, 'status': 'todo'})
+        d['raw'] = []; M.set_setting(c, 'plan_data', json.dumps(d, ensure_ascii=False))
+    return d
+
+
+def plan_view(c, a):
+    d = _plan(c); open_ = [x for x in d['focus'] if not x.get('done')]; done = [x for x in d['focus'] if x.get('done')][-3:]
+    return {'focus': open_ + done}
+
+
+def plan_focus(c, a):
+    import uuid as _u
+    d = _plan(c); act = a.get('act')
+    if act == 'add':
+        t = (a.get('text') or '').strip()
+        if not t: raise ValueError('Write the focus first.')
+        d['focus'].append({'id': _u.uuid4().hex[:10], 'text': t[:200], 'board': a.get('board'), 'kind': 'week', 'ts': time.time(), 'done': False})
+    else:
+        for x in d['focus']:
+            if x['id'] == a.get('id'):
+                if act == 'toggle': x['done'] = not x.get('done')
+                elif act == 'delete': x['_del'] = True
+        d['focus'] = [x for x in d['focus'] if not x.get('_del')]
+    M.set_setting(c, 'plan_data', json.dumps(d, ensure_ascii=False)); return plan_view(c, a)
+
+
 OPS2 = {
-    'tasks_days': tasks_days,
+    'tasks_days': tasks_days, 'plan': plan_view, 'plan_focus': plan_focus,
     'notes': notes_view, 'notes_save': notes_save,
     'notes_delete': lambda c, a: M.delete_note(c, int(a['id'])) or True,
     'notes_archive': lambda c, a: M.archive_note(c, int(a['id'])) or True,

@@ -127,6 +127,25 @@ def app(env, start):
             except ValueError: until = 0
             if time.time() < until: u = {'name': 'import'}; anon_import = True
         if not u: return send('401 Unauthorized', {'error': 'Please sign in again.', 'signin': True})
+        if path.startswith('/curio/'):                                 # 10.69: Morrow on the web (public/morrow) — same calls as on the desktop
+            import morrow_web
+            if path.startswith('/curio/file/'):
+                rel = urllib.parse.unquote(path.split('/', 4)[4] if path.count('/') >= 4 else '')
+                data, mime = morrow_web.file(rel)
+                if data is None: return send('404 Not Found', {'error': 'not found'})
+                return send('200 OK', data, mime, [('Cache-Control', 'private, max-age=300')])
+            tok = env.get('HTTP_X_CURIO') or ''
+            if r.method != 'POST' or not tok: return send('403 Forbidden', {'error': 'bad request'})
+            name = path[len('/curio/api/'):]
+            raw = name in ('vault_read_bytes', 'vault_create_file', 'vault_replace_file')
+            try:
+                args = {} if raw else r.json()
+                val, data, mime = morrow_web.call(name, args, tok, body=r.body() if raw else None, query=r.q)
+                if data is not None or name == 'vault_read_bytes':
+                    return send('200 OK', data, mime) if data is not None else send('404 Not Found', b'', 'text/plain')
+                return send('200 OK', {'ok': True, 'value': val})
+            except (ValueError, KeyError, tdb.Conflict) as e:
+                return send('400 Bad Request', str(e), 'text/plain') if raw else send('200 OK', {'error': str(e)})
         if r.method != 'POST': return send('405 Method Not Allowed', {'error': 'POST only'})
         if env.get('HTTP_X_CURIO') != '1': return send('403 Forbidden', {'error': 'bad request'})        # only Curio's own pages call these
 

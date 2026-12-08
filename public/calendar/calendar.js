@@ -91,6 +91,10 @@
     const [a, b] = range();
     try { S.data = await cal('view', { start: ymd(a), end: ymd(b) }); }
     catch (e) { toast(e.message); return; }
+    if (ONLY === 'tasks') {
+      try { S.raw = (await trk('tasks_days', { start: ymd(a), end: ymd(b) })).nodate || []; } catch (e) { S.raw = []; }
+      try { S.focus = (await trk('plan', {})).focus || []; } catch (e) { S.focus = []; }
+    }
     EV = S.data.events.map(norm).filter(ONLY === 'tasks' ? (e => e.isMd && e.mkind === 'task') : trkOn).sort((x, y) => x.s - y.s || (x.source === 'daily_total') - (y.source === 'daily_total'));
     if (S.sel && !EV.find(e => e.id === S.sel)) S.sel = null;
     render();
@@ -104,7 +108,7 @@
     const title = S.mode === 'month' ? `${MONTHS[S.anchor.getMonth()]} ${S.anchor.getFullYear()}` : (a.getMonth() === b.getMonth() ? `${MONTHS[a.getMonth()]} ${a.getFullYear()}` : `${MONTHS[a.getMonth()].slice(0, 3)} – ${MONTHS[b.getMonth()].slice(0, 3)} ${b.getFullYear()}`);
     const viewName = { day: 'Day', week: 'Week', month: 'Month', days: S.days + ' days' }[S.mode];
     put(bar, 
-      ONLY ? null : h('button', { class: 'ib', title: 'Show / hide calendars  ( [ )', onclick: () => togglePanel('left') }, ic('panelL')),
+      ONLY ? (innerWidth < 900 ? h('button', { class: 'pill', onclick: () => $('#left').classList.add('open') }, 'Raw tasks') : null) : h('button', { class: 'ib', title: 'Show / hide calendars  ( [ )', onclick: () => togglePanel('left') }, ic('panelL')),
       h('h1', {}, title), S.mode !== 'month' ? h('span', { class: 'wk' }, 'W' + isoWeek(a)) : null, h('div', { class: 'grow' }),
       h('button', { class: 'pill', onclick: (e) => menu(e.currentTarget, [['Day', 'D or 1', () => setMode('day')], ['Week', 'W or 0', () => setMode('week')], ['Month', 'M', () => setMode('month')], '-',
         ...[2, 3, 4, 5, 7].map(n => [`${n} days`, String(n), () => setMode('days', n)])]) }, viewName, ic('down')),
@@ -120,7 +124,77 @@
   const roundNow = () => { const d = new Date(); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0); return d; };
 
   // left: mini month, Finance, Pages databases
+  // ?only=tasks: the left panel is your RAW TASKS — write them here without a date, then drag one onto the calendar when you want to do it
+  function renderRaw() {
+    const L = $('#left'); L.classList.remove('hide'); L.classList.add('raw');
+    const inp = h('input', { type: 'text', class: 'rawin', placeholder: '+ Write a raw task, Enter' });
+    inp.addEventListener('keydown', async (k) => {
+      if (k.key !== 'Enter' || !inp.value.trim()) return;
+      try { await trk('task_save', { task: { title: inp.value.trim(), day: null, time: null, minutes: 60, remind: -1 } }); inp.value = ''; toast('Added to raw tasks'); load(); } catch (x) { toast(x.message); }
+    });
+    const items = (S.raw || []).map(t => {
+      const el = h('div', { class: 'rawit', title: 'Drag onto the calendar · tap to pick a day' }, h('span', { class: 'grip' }, '⠿'), h('span', { class: 'rt' }, t.title),
+        t.area ? h('small', { style: { color: t.color || 'var(--muted)' } }, t.area) : null);
+      rawDrag(el, t); return el;
+    });
+    // Focus — the few things that matter now (same list as the desktop)
+    const fin = h('input', { type: 'text', class: 'rawin', placeholder: '+ Add a focus, Enter' });
+    const focus = async (args) => { try { S.focus = (await trk('plan_focus', args)).focus || []; renderLeft(); } catch (x) { toast(x.message); } };
+    fin.addEventListener('keydown', (k) => { if (k.key === 'Enter' && fin.value.trim()) focus({ act: 'add', text: fin.value.trim() }); });
+    const frows = (S.focus || []).map(x => h('div', { class: 'focit' + (x.done ? ' done' : '') },
+      h('button', { class: 'fck', title: x.done ? 'Not done' : 'Done', onclick: () => focus({ act: 'toggle', id: x.id }) }, x.done ? '✓' : ''),
+      h('span', { class: 'rt' }, x.text), h('button', { class: 'fdel', title: 'Remove', onclick: () => focus({ act: 'delete', id: x.id }) }, '×')));
+    put(L, h('div', { class: 'rawbox' },
+        h('div', { class: 'rawhead' }, h('b', {}, 'Raw tasks'), (S.raw || []).length ? h('span', { class: 'cnt' }, String(S.raw.length)) : null, h('div', { class: 'grow' }),
+          innerWidth < 900 ? h('button', { class: 'ib', onclick: () => L.classList.remove('open') }, '✕') : null),
+        h('div', { class: 'short' }, 'Everything you have to do, no date yet. Write it, press Enter. When you want to do it, drag it onto the calendar (phone: tap it).'), inp,
+        items.length ? items : h('div', { class: 'short' }, 'Nothing waiting.')),
+      h('div', { class: 'rawbox' }, h('div', { class: 'rawhead' }, h('b', {}, 'Focus')),
+        h('div', { class: 'short' }, 'The few things that matter most right now. Tick them when done.'), fin,
+        frows.length ? frows : h('div', { class: 'short' }, 'Example: “Timelenders videos pehle”')),
+      h('div', { class: 'rawbox' }, h('div', { class: 'rawhead' }, h('b', {}, 'Where I left off'), h('span', { class: 'cnt' }, 'Under development')),
+        h('div', { class: 'short' }, 'Later: mark a special task to follow up on, and see here where you stopped and what to check next.')));
+  }
+  function rawDrag(el, t) {
+    el.addEventListener('pointerdown', (ev) => {
+      if (ev.button) return; ev.preventDefault(); const x0 = ev.clientX, y0 = ev.clientY; let ghost = null, moved = false;
+      const mv = (m) => {
+        if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
+        if (!moved) { moved = true; ghost = h('div', { class: 'rawghost' }, t.title); document.body.append(ghost); if (innerWidth < 900) $('#left').classList.remove('open'); }
+        ghost.style.left = m.clientX + 8 + 'px'; ghost.style.top = m.clientY + 8 + 'px';
+        $$('.droph').forEach(x => x.classList.remove('droph')); const tgt = dropTarget(m.clientX, m.clientY); if (tgt) tgt.el.classList.add('droph');
+      };
+      const up = async (u) => {
+        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); $$('.droph').forEach(x => x.classList.remove('droph'));
+        if (ghost) ghost.remove();
+        if (!moved) { scheduleRaw(t); return; }
+        const tgt = dropTarget(u.clientX, u.clientY); if (!tgt) return;
+        try { await trk('task_save', { task: { id: t.id, day: tgt.day, time: tgt.time, minutes: t.minutes || 60, remind: tgt.time ? 10 : -1 } }); toast('Planned — ' + (tgt.time ? tgt.day + ' ' + tgt.time : tgt.day)); load(); }
+        catch (x) { toast(x.message); }
+      };
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+    });
+  }
+  function dropTarget(x, y) {
+    const el = document.elementFromPoint(x, y); if (!el) return null;
+    const tc = el.closest('.tcol'); if (tc) { const r = tc.getBoundingClientRect(); const m = Math.max(0, Math.min(1425, Math.floor((y - r.top) / HOUR * 4) * 15));
+      return { el: tc, day: tc.dataset.date, time: `${pad(Math.floor(m / 60))}:${pad(m % 60)}` }; }
+    const dc = el.closest('[data-date]'); if (dc) return { el: dc, day: dc.dataset.date, time: null };
+    return null;
+  }
+  function scheduleRaw(t) {                                         // tap (phone): pick the day and time
+    const a = h('input', { type: 'datetime-local', value: ymdhm(roundNow()) }); const err = h('div', { class: 'err' });
+    const close = () => { sc.remove(); dl.remove(); };
+    const ok = h('button', { class: 'new', onclick: async () => {
+      try { await trk('task_save', { task: { id: t.id, day: a.value.slice(0, 10), time: a.value.slice(11, 16) || null, minutes: t.minutes || 60, remind: 10 } }); close(); toast('Planned'); load(); }
+      catch (x) { err.textContent = x.message; } } }, 'Put on calendar');
+    const sc = h('div', { class: 'scrim', onclick: close });
+    const dl = h('div', { class: 'dlg' }, h('b', {}, t.title), a, err, h('div', { class: 'acts' }, h('button', { class: 'pill', onclick: close }, 'Cancel'), ok));
+    document.body.append(sc, dl);
+  }
+
   function renderLeft() {
+    if (ONLY === 'tasks') return renderRaw();
     const L = $('#left'); L.classList.toggle('hide', !S.left);
     const mm = S.miniMonth || new Date(S.anchor.getFullYear(), S.anchor.getMonth(), 1);
     const [ra, rb] = range(); const first = mondayOf(mm); const today = new Date();

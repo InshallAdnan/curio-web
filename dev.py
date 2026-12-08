@@ -11,6 +11,7 @@ PUB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'public')
 
 def app(env, start):
     path = env.get('PATH_INFO', '/')
+    if path.startswith('/curio/'): env['QUERY_STRING'] = '__p=' + path.lstrip('/') + ('&' + env['QUERY_STRING'] if env.get('QUERY_STRING') else ''); return api_app(env, start)
     if path.startswith('/api/') or path.startswith('/p/'):
         if path.startswith('/p/'): env['QUERY_STRING'] = '__p=' + path.lstrip('/') + ('&' + env['QUERY_STRING'] if env.get('QUERY_STRING') else '')
         return api_app(env, start)

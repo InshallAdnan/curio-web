@@ -45,7 +45,11 @@
   // like the desktop 10.42+: Notes and Tasks right after Home; Quit is for anything (smoking, NoFap…)
   const TABS = [['home', 'Home'], ['notes', 'Notes'], ['tasks', 'Tasks'], ['checkins', 'Check-ins'], ['habits', 'Habits'], ['nudges', 'Nudges'], ['inspo', 'Inspo'], ['sleep', 'Sleep'], ['quit', 'Quit'], ['phone', 'Setup']];
   let cur = (location.hash.slice(1) || 'home');
-  function nav() { $('#nav').replaceChildren(...TABS.map(([k, t]) => h('button', { class: 'tab' + (k === cur ? ' on' : ''), onclick: () => { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); cur = k; location.hash = k; nav(); draw(); } }, t))); }
+  function nav() {
+    const tb = document.querySelector('.tbar');                       // 10.69: “Tracker · Tuesday, 8 December” on top, like the desktop
+    if (tb && !document.getElementById('thead')) tb.prepend(h('div', { class: 'in thead', id: 'thead' }, h('h1', {}, 'Tracker'),
+      h('div', { class: 'faint' }, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))));
+    $('#nav').replaceChildren(...TABS.map(([k, t]) => h('button', { class: 'tab' + (k === cur ? ' on' : ''), onclick: () => { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); cur = k; location.hash = k; nav(); draw(); } }, t))); }
   let tick = null;
   async function draw() {
     clearInterval(tick); const p = $('#page');
@@ -130,7 +134,7 @@
 
   // ── Tasks (like the desktop 10.40+: big boards, one date navigator, Day / Week, List / Table; done tasks stay) ──
   let AREAS = [];
-  const TK = { area: null, day: iso(new Date()), span: 'day', view: 'list' };
+  const TK = { area: null, day: iso(new Date()), span: 'day', view: 'calendar' };   // 10.69: Tasks opens on the calendar (like the desktop)
   const addDays = (s, k) => { const d = new Date(s + 'T00:00'); d.setDate(d.getDate() + k); return iso(d); };
   const monOf = (s) => { const d = new Date(s + 'T00:00'); const k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return iso(d); };
   // one navigator for every page: ‹ [pick a day] ›  and Today (orange when you are on another day)
