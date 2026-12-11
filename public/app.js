@@ -415,35 +415,57 @@
     const pill = h('span', { class: 'pill' }, '…');
     const card = h('div', { class: 'card', id: 'wacard' },
       h('div', { class: 'row' }, h('h3', { style: 'margin:0' }, 'WhatsApp'), pill),
-      h('p', { style: 'margin-top:6px' }, 'Chat with Ask AI from your own WhatsApp — money entries, questions, your Tracker. Uses WhatsApp\'s own “Agents” (your number, no business account).'), body);
+      h('p', { style: 'margin-top:6px' }, 'Chat with Ask AI on WhatsApp — tasks, money entries, notes, questions. Your Tracker reminders come there too.'), body);
     const draw = async () => {
       let s;
       try { s = await wa('status'); } catch (e) { body.replaceChildren(h('p', { style: 'margin-top:10px;color:var(--expense)' }, e.message)); return; }
       pill.textContent = s.connected ? (s.chatting ? 'Connected' : 'Key saved — send a message') : 'Not connected';
       pill.className = 'pill ' + (s.connected ? 'ok' : 'warn');
       const parts = [];
-      if (s.connected) {
+      const hookUrl = location.origin + '/api/wa/hook';
+      const copyRow = (label, val) => h('div', { class: 'row', style: 'margin-top:6px;flex-wrap:nowrap;gap:8px' },
+        h('span', { class: 'faint', style: 'min-width:92px' }, label),
+        h('code', { style: 'flex:1;overflow:auto;white-space:nowrap;padding:6px 8px;border-radius:8px;background:var(--soft,rgba(127,127,127,.12))' }, val),
+        h('button', { class: 'btn', onclick: () => { navigator.clipboard.writeText(val); toast('Copied'); } }, 'Copy'));
+      const lastLine = () => h('p', { class: 'faint', style: 'margin-top:10px' },
+        (s.last_in ? 'Last message: ' + s.last_in.replace('T', ' ').slice(0, 16) + '. ' : '') + (s.listening ? 'Listening now. ' : '') + (s.last_error ? '⚠ ' + s.last_error : ''));
+      if (s.cloud) {
+        pill.textContent = s.owner ? 'Connected' : 'Saved — send a message'; pill.className = 'pill ok';
         parts.push(h('div', { class: 'steps', style: 'margin-top:12px' },
-          h('div', { class: 'step' }, h('div', {}, 'Open the ', h('b', {}, 'Curio'), ' chat in WhatsApp and write anything — e.g. ', h('i', {}, '“aaj 1200 lunch Meezan se”'), '. The first answer can take up to a minute; after that it replies live for a few minutes.')),
+          h('div', { class: 'step' }, h('div', {}, 'Write to ', h('b', {}, s.number || 'the Curio number'), ' on WhatsApp — e.g. ', h('i', {}, '“kal 5 baje client call ka task”'), ' or ', h('i', {}, '“aaj 1200 lunch Meezan se”'), '. Only the first number that writes is answered (you).')),
           h('div', { class: 'step' }, h('div', {}, 'Money cards come as a list — reply ', h('b', {}, 'save'), ' (or ', h('b', {}, 'save 1 3'), ') or ', h('b', {}, 'cancel'), '. ', h('b', {}, 'new chat'), ' starts a fresh chat.')),
-          h('div', { class: 'step' }, h('div', {}, 'Voice notes are not understood yet — use the keyboard\'s mic (voice typing); it sends text.'))));
-        parts.push(h('p', { class: 'faint', style: 'margin-top:10px' },
-          (s.last_in ? 'Last message: ' + s.last_in.replace('T', ' ').slice(0, 16) + '. ' : '') + (s.listening ? 'Listening now. ' : '') + (s.last_error ? '⚠ ' + s.last_error : '')));
+          h('div', { class: 'step' }, h('div', {}, 'Tracker reminders also come here — free while it is within 24 hours of your last WhatsApp message (send anything once a day to keep it on).'))));
+        parts.push(h('details', { style: 'margin-top:10px' }, h('summary', { class: 'faint' }, 'Webhook (for Meta)'), copyRow('Callback URL', hookUrl), copyRow('Verify token', s.verify)));
+        parts.push(lastLine());
         parts.push(h('div', { class: 'row', style: 'margin-top:10px' },
           h('button', { class: 'btn', onclick: draw }, 'Refresh'),
-          h('button', { class: 'btn ghost', onclick: async () => { if (!confirm('Disconnect WhatsApp from Curio Web? (In WhatsApp you can also remove the agent.)')) return; await wa('forget'); draw(); } }, 'Disconnect')));
+          h('button', { class: 'btn ghost', onclick: async () => { if (!confirm('Disconnect WhatsApp from Curio Web?')) return; await wa('forget_cloud'); draw(); } }, 'Disconnect')));
+      } else if (s.connected) {
+        parts.push(h('div', { class: 'steps', style: 'margin-top:12px' },
+          h('div', { class: 'step' }, h('div', {}, 'Open the ', h('b', {}, 'Curio'), ' chat in WhatsApp and write anything. The first answer can take up to a minute; after that it replies live for a few minutes.')),
+          h('div', { class: 'step' }, h('div', {}, 'Money cards come as a list — reply ', h('b', {}, 'save'), ' or ', h('b', {}, 'cancel'), '.'))));
+        parts.push(lastLine());
+        parts.push(h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { class: 'btn', onclick: draw }, 'Refresh'),
+          h('button', { class: 'btn ghost', onclick: async () => { if (!confirm('Disconnect WhatsApp from Curio Web?')) return; await wa('forget'); draw(); } }, 'Disconnect')));
       } else {
-        const key = h('input', { class: 'inp', type: 'password', placeholder: 'Paste the API key from WhatsApp', autocomplete: 'off', spellcheck: 'false' });
+        const inp = (ph, type = 'text') => h('input', { class: 'inp', type, placeholder: ph, autocomplete: 'off', spellcheck: 'false' });
+        const pid = inp('Phone number ID (numbers only)'), tok = inp('Access token', 'password'), sec = inp('App secret', 'password');
         const save = h('button', { class: 'btn primary', onclick: async () => {
-          if (!key.value.trim()) return toast('Paste the key first');
           save.disabled = true;
-          try { await wa('set_key', { key: key.value }); key.value = ''; toast('WhatsApp connected ✓'); draw(); } catch (e) { toast(e.message); save.disabled = false; }
+          try { await wa('set_cloud', { phone_id: pid.value, token: tok.value, app_secret: sec.value }); tok.value = sec.value = ''; toast('WhatsApp connected ✓'); draw(); }
+          catch (e) { toast(e.message); save.disabled = false; }
         } }, 'Connect');
         parts.push(h('div', { class: 'steps', style: 'margin-top:12px' },
-          h('div', { class: 'step' }, h('div', {}, 'On your phone: WhatsApp › ', h('b', {}, 'Settings › Agents › Add an agent'), '. Name it ', h('b', {}, 'Curio'), ' (any photo).')),
-          h('div', { class: 'step' }, h('div', {}, 'Open the new Curio chat › tap its name (Chat info) › ', h('b', {}, 'API key'), ' › copy.')),
-          h('div', { class: 'step' }, h('div', { style: 'flex:1' }, 'Paste it here (kept encrypted in your database):', h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:nowrap' }, key, save)))));
-        parts.push(h('p', { class: 'faint', style: 'margin-top:10px' }, 'Needs ChatGPT connected above. Only you can chat with your agent. Agent chats are not end-to-end encrypted (WhatsApp says so) — Curio only reads what you send in that chat.'));
+          h('div', { class: 'step' }, h('div', {}, 'On ', h('b', {}, 'developers.facebook.com'), ' › My Apps › Create app › use case ', h('b', {}, 'Connect with customers through WhatsApp'), '. Meta gives a free ', h('b', {}, 'test number'), '.')),
+          h('div', { class: 'step' }, h('div', {}, 'WhatsApp › ', h('b', {}, 'API Setup'), ': add your own phone in the "To" list (code comes on WhatsApp). Copy the ', h('b', {}, 'Phone number ID'), '.')),
+          h('div', { class: 'step' }, h('div', {}, 'Make a permanent token: business.facebook.com › Settings › ', h('b', {}, 'System users'), ' › Add (Admin) › Assign assets (the app, full control) › ', h('b', {}, 'Generate token'), ' › Never expires › tick whatsapp_business_messaging + whatsapp_business_management.')),
+          h('div', { class: 'step' }, h('div', {}, 'App settings › Basic › ', h('b', {}, 'App secret'), ' › Show › copy.')),
+          h('div', { class: 'step' }, h('div', { style: 'flex:1' }, 'Paste all three (kept encrypted in your database):',
+            h('div', { style: 'display:grid;gap:8px;margin-top:8px' }, pid, tok, sec, h('div', {}, save)))),
+          h('div', { class: 'step' }, h('div', { style: 'flex:1' }, 'Then in Meta: WhatsApp › ', h('b', {}, 'Configuration › Webhook › Edit'), ', paste these two, Verify and save, then ', h('b', {}, 'Manage'), ' › subscribe ', h('b', {}, 'messages'), ':',
+            copyRow('Callback URL', hookUrl), copyRow('Verify token', s.verify)))));
+        parts.push(h('p', { class: 'faint', style: 'margin-top:10px' }, 'Needs ChatGPT connected above. Free: Meta does not charge for replies to your own messages. (If WhatsApp › Settings › Agents ever shows on your phone, that works too — tell Claude.)'));
       }
       body.replaceChildren(...parts);
     };

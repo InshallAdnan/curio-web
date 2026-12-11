@@ -516,4 +516,5 @@ def tick():
     run(go)
     try: phones = len(push.subs())
     except Exception: phones = None
-    return dict(due=len(items), sent=push.notify(items) if items else 0, at=at.isoformat(timespec='seconds'), phones=phones)
+    return dict(due=len(items), sent=push.notify(items) if items else 0, at=at.isoformat(timespec='seconds'), phones=phones,
+                items=[(t, b) for t, b, *_ in items])        # 10.71: also to WhatsApp (wa.remind)

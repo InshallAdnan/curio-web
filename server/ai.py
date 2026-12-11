@@ -530,6 +530,16 @@ def _save_chat(cid, title, created, msgs):
           (cid, title, created, time.time(), json.dumps(msgs, ensure_ascii=False)))])
 
 
+
+TRACKER_WRITE = """ADDING TO CURIO (this chat is WhatsApp): when the user clearly asks to add, plan, note or remind something, ALSO put one line per item at the very end of your answer, exactly like:
+@@TASK {"title": "Client call", "day": "2026-01-31", "time": "17:00", "minutes": 30}
+@@NOTE {"title": "Logo idea", "content": "..."}
+- TASK = something to do. day = YYYY-MM-DD or null (no day = a raw task to plan later). time = HH:MM (24 h) or null. minutes default 30.
+- NOTE = an idea, thought or thing to remember that is not a to-do.
+- Today is {today}, Pakistan time; kal (future) = {tomorrow}.
+- No @@ lines for questions or chit-chat. Never repeat an item that was already added earlier in this chat.
+- Keep the visible answer to one short line, e.g. "Task add kar diya: Client call, kal 5 baje"."""
+
 def ask(a):
     import fin, fin_ai
     text = (a.get('text') or '').strip()
@@ -565,6 +575,9 @@ def ask(a):
         if c['fin_rules'].strip(): system += "\nTHE USER'S OWN RULES FOR RECORDING (always follow):\n" + c['fin_rules'].strip()
     hist = [{'role': m['role'], 'content': m['content'][:4000]} for m in msgs[-12:]]
     convo = hist + [{'role': 'user', 'content': text if not note else f'{text}\n\n---\n{note}'}]
+    if a.get('tracker_write'):
+        from datetime import datetime as _dt, timedelta as _td
+        _now = _dt.now(); system += '\n' + TRACKER_WRITE.replace('{today}', _now.strftime('%Y-%m-%d (%A)')).replace('{tomorrow}', (_now + _td(days=1)).strftime('%Y-%m-%d'))
     model_pick = a.get('model') or c['chatgpt_model']
     looked = []
     for _ in range(3):                                   # the AI may look records up (up to twice) before it answers
@@ -581,11 +594,20 @@ def ask(a):
                 if p['problem']: continue
                 try: p['id'] = fin.run(lambda con, p=p: fin_ai.apply(con, p)); p['status'] = 'saved'
                 except Exception as e: p['problem'] = str(e)
+    adds = []
+    if a.get('tracker_write'):                            # 10.71 (WhatsApp): "@@TASK {...}" / "@@NOTE {...}" lines → added by wa.py
+        keep = []
+        for ln in shown.split('\n'):
+            mt = re.match(r'\s*@@(TASK|NOTE)\s*(\{.*\})\s*$', ln)
+            if not mt: keep.append(ln); continue
+            try: adds.append({'kind': mt.group(1).lower(), **json.loads(mt.group(2))})
+            except ValueError: pass
+        shown = '\n'.join(keep).strip()
     if not shown.strip() and cards: shown = 'Recording this in Finance:'
     now = time.time()
     msgs = msgs + [{'role': 'user', 'content': text, 'ts': now},
                    {'role': 'assistant', 'content': shown, 'ts': time.time(), 'model': model, 'pages': [{'id': p['id'], 'title': p['title'], 'icon': p['icon']} for p in found],
-                    'finance': bool(detail or looked), 'actions': cards}]
+                    'finance': bool(detail or looked), 'actions': cards, **({'adds': adds} if adds else {})}]
     cid = (cur or {}).get('id') or a.get('id') or uuid.uuid4().hex[:12]
     title = (cur or {}).get('title') or re.sub(r'\s+', ' ', text)[:60]
     _save_chat(cid, title, (cur or {}).get('created') or now, msgs)

@@ -72,8 +72,11 @@ def _typing(key, wamid):
 # ───────────────────────── settings (Curio Web › Settings › AI models › WhatsApp) ─────────────────────────
 def status(a=None):
     st = _st(); k = _key()
+    c = _cloud()
     return {'connected': bool(k), 'chatting': bool(st.get('to')), 'last_in': st.get('last_in'), 'last_error': st.get('last_error') or '',
-            'listening': (st.get('busy_until') or 0) > time.time()}
+            'listening': (st.get('busy_until') or 0) > time.time(),
+            'cloud': bool(c), 'number': (c or {}).get('number') or '', 'owner': bool(st.get('owner')), 'verify': _verify_token(),
+            'free_until': ((st.get('last_in_ts') or 0) + 24 * 3600) if c else 0}
 
 
 def set_key(a):
@@ -152,9 +155,11 @@ def handle(key, st, m):
                     out.append(_card_line(n, r) if not cn else f'{n}. ✖ cancel')
                 except Exception as e: out.append(f'{n}. ⚠ {e}')
             return ('Save ho gaya:\n' if sv else 'Theek hai, chhor diya:\n') + '\n'.join(out)
-    r = ai.ask({'id': _chat_id(st, now), 'text': text})
+    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True})
     st['chat_id'] = r['id']; msg = r['msg']; acts = msg.get('actions') or []
     reply = (msg.get('content') or '').strip()
+    done = _add(msg.get('adds') or [])
+    if done: reply = (reply + '\n\n' if reply else '') + '\n'.join(done)
     if acts:
         st['cards_msg'] = r['index']
         lines = [_card_line(n, p) for n, p in enumerate(acts, 1)]
@@ -162,6 +167,25 @@ def handle(key, st, m):
         if any(p.get('status') == 'pending' and not p.get('problem') for p in acts):
             reply += '\n\nSave karna hai? "save" likhein (ya "save 1 3"), chhorna ho to "cancel".'
     return reply or '…'
+
+
+def _add(adds):
+    """10.71: tasks / notes the AI was asked to add → the Tracker (same as adding them on the web)"""
+    import tracker
+    out = []
+    for x in adds[:8]:
+        try:
+            if x.get('kind') == 'task':
+                day = x.get('day') if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(x.get('day') or '')) else None
+                tm = x.get('time') if day and re.fullmatch(r'\d{2}:\d{2}', str(x.get('time') or '')) else None
+                tracker.call('task_save', {'task': {'title': str(x.get('title') or '').strip()[:200], 'day': day, 'time': tm,
+                                                    'minutes': int(x.get('minutes') or 30), 'remind': 10 if tm else -1}})
+                out.append('✅ Task: ' + str(x.get('title')) + (f' · {day}' if day else ' · raw (bina date)') + (f' {tm}' if tm else ''))
+            elif x.get('kind') == 'note':
+                tracker.call('notes_save', {'note': {'title': str(x.get('title') or '')[:200], 'content': str(x.get('content') or ''), 'tags': []}})
+                out.append('📝 Note: ' + str(x.get('title') or x.get('content') or '')[:80])
+        except Exception as e: out.append(f'⚠ Add nahi hua ({x.get("title") or x.get("kind")}): {str(e)[:120]}')
+    return out
 
 
 # ───────────────────────── the clock ─────────────────────────
@@ -204,7 +228,112 @@ def tick():
     return {'wa': 'ok', 'answered': done}
 
 
-OPS = {'status': status, 'set_key': set_key, 'forget': forget}
+# ═════════════════ 10.71: WhatsApp Cloud API (Meta's free test number, or your own new number) ═════════════════
+# For when WhatsApp › Settings › Agents is not on your phone yet. Meta sends every message to /api/wa/hook (a webhook),
+# Curio answers right away with the same Ask AI. Free: replies within 24 h of your last message cost nothing.
+# Setup (Curio Web › Settings › WhatsApp): Phone number ID + access token + app secret from developers.facebook.com,
+# then paste the webhook URL + verify token shown there into Meta (WhatsApp › Configuration › Webhook, field "messages").
+import hashlib, hmac, secrets
+GRAPH = 'https://graph.facebook.com/v21.0'
+
+
+def _cloud(): return ai.kv_get('wa_cloud', secret=True) or None
+
+
+def _verify_token():
+    v = ai.kv_get('wa_cloud_verify')
+    if not v: v = 'curio-' + secrets.token_hex(8); ai.kv_set('wa_cloud_verify', v)
+    return v
+
+
+def _g(method, path, token, body=None, timeout=30):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(GRAPH + path, data=data, method=method, headers={'Authorization': f'Bearer {token}', 'User-Agent': 'Curio-Web',
+                                                                                    **({'Content-Type': 'application/json'} if data else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r: return json.loads(r.read() or b'{}')
+    except urllib.error.HTTPError as e:
+        try: err = (json.loads(e.read() or b'{}').get('error') or {})
+        except ValueError: err = {}
+        raise WAError(err.get('message') or f'Meta said {e.code}', e.code, err.get('code')) from None
+
+
+def cloud_send(c, to, text):
+    for i in range(0, max(1, len(text)), 3900):
+        _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'to': to, 'type': 'text', 'text': {'body': text[i:i + 3900]}})
+
+
+def set_cloud(a):
+    pid = re.sub(r'\D', '', str(a.get('phone_id') or ''))
+    tok = str(a.get('token') or '').strip(); sec = str(a.get('app_secret') or '').strip()
+    if not pid: raise ValueError('Paste the Phone number ID (WhatsApp › API Setup).')
+    if not tok: raise ValueError('Paste the access token.')
+    if not re.fullmatch(r'[0-9a-fA-F]{32}', sec): raise ValueError('Paste the App secret (App settings › Basic › App secret › Show) — 32 letters/numbers.')
+    try: info = _g('GET', f'/{pid}?fields=display_phone_number,verified_name', tok)
+    except WAError as e:
+        if e.status in (400, 401, 403) or e.code in (190, 100): raise ValueError(f'Meta did not accept these: {e}')
+        raise ValueError(f'Could not reach Meta: {e}')
+    ai.kv_set('wa_cloud', {'phone_id': pid, 'token': tok, 'app_secret': sec, 'number': info.get('display_phone_number') or ''}, secret=True)
+    st = _st(); st.update({'owner': None, 'last_error': ''}); _save(st)
+    return status()
+
+
+def hook_verify(q):
+    """Meta's first check of the webhook URL → the challenge back, as plain text"""
+    if q.get('hub.mode') == 'subscribe' and q.get('hub.verify_token') and q.get('hub.verify_token') == ai.kv_get('wa_cloud_verify'):
+        return q.get('hub.challenge') or ''
+    return None
+
+
+def hook(raw, sig):
+    """one webhook call from Meta: checks the signature, answers each new message from you"""
+    c = _cloud()
+    if not c: return 'off'
+    good = 'sha256=' + hmac.new(c['app_secret'].encode(), raw, hashlib.sha256).hexdigest()
+    if not sig or not hmac.compare_digest(good, sig): return 'bad signature'
+    try: j = json.loads(raw or b'{}')
+    except ValueError: return 'bad json'
+    msgs = []
+    for e in j.get('entry') or []:
+        for ch in e.get('changes') or []:
+            v = ch.get('value') or {}
+            if ch.get('field') == 'messages': msgs += [m for m in (v.get('messages') or []) if isinstance(m, dict)]
+    if not msgs: return 'nothing'
+    st = _st(); seen = st.setdefault('seen', []); done = 0
+    for m in msgs:
+        wid, frm = m.get('id'), str(m.get('from') or '')
+        if not frm or wid in seen: continue
+        if st.get('owner') and frm != st['owner']: continue                 # only you: the first number that writes after Connect
+        if time.time() - float(m.get('timestamp') or time.time()) > 3600: seen.append(wid); continue   # old (Meta retrying) — skip
+        st['owner'] = frm; seen.append(wid); del seen[:-60]
+        st['to'] = frm; st['last_in'] = datetime.now(PK).isoformat(timespec='seconds'); st['last_in_ts'] = time.time()
+        _save(st)                                                            # kept before the slow AI part, so a retry is not answered twice
+        try: _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'status': 'read', 'message_id': wid, 'typing_indicator': {'type': 'text'}}, timeout=10)
+        except Exception: pass
+        try: reply = handle(None, st, m)
+        except Exception as e: reply = f'⚠ Curio ka AI abhi jawab nahi de saka: {str(e)[:200]}'
+        try: cloud_send(c, frm, reply); done += 1; st['last_error'] = ''
+        except WAError as e: st['last_error'] = f'send: {e}'
+        _save(st)
+    return f'answered {done}'
+
+
+def remind(items):
+    """Tracker reminders → also WhatsApp, while it is free (within 24 h of your last message there)"""
+    c = _cloud(); st = _st()
+    if not c or not items or not st.get('owner') or time.time() - (st.get('last_in_ts') or 0) > 23.5 * 3600: return 0
+    n = 0
+    for t, b in items[:5]:
+        try: cloud_send(c, st['owner'], '⏰ ' + t + (f'\n{b}' if b else '')); n += 1
+        except WAError as e: st['last_error'] = f'reminder: {e}'; _save(st); break
+    return n
+
+
+def forget_cloud(a=None):
+    ai.kv_set('wa_cloud', None); st = _st(); st['owner'] = None; _save(st); return status()
+
+
+OPS = {'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'forget_cloud': forget_cloud}
 
 
 def call(op, args):

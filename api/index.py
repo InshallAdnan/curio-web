@@ -103,6 +103,16 @@ def app(env, start):
             try: return send('200 OK', {'ok': True, 'data': desktop.key_call(b.get('op'), b.get('args') or {})})
             except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
 
+        if path == '/wa/hook':
+            # 10.71: Meta's WhatsApp Cloud API webhook (checked with the app secret)
+            import wa
+            if r.method == 'GET':
+                ch = wa.hook_verify(r.q)
+                return send('200 OK', ch, 'text/plain; charset=utf-8') if ch is not None else send('403 Forbidden', {'error': 'wrong verify token'})
+            raw = r.body()
+            res = wa.hook(raw, env.get('HTTP_X_HUB_SIGNATURE_256'))
+            print('wa hook', res, flush=True)
+            return send('200 OK', {'ok': True})
         if path == '/tracker/tick':
             # the free cron service (cron-job.org) calls this every minute: due Tracker reminders → your phone
             import push, tracker
@@ -111,6 +121,7 @@ def app(env, start):
             print('tick', json.dumps({k: out.get(k) for k in ('due', 'sent', 'phones', 'at')}), flush=True)
             try:                                                      # 10.61: WhatsApp → Ask AI (only when a key is saved)
                 import wa; out['whatsapp'] = wa.tick()
+                if out.get('items'): out['wa_reminders'] = wa.remind(out['items'])        # 10.71
             except Exception as e: out['whatsapp'] = {'error': str(e)[:200]}
             return send('200 OK', out)
 
