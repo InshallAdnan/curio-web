@@ -438,7 +438,7 @@
         parts.push(h('details', { style: 'margin-top:10px' }, h('summary', { class: 'faint' }, 'Webhook (for Meta)'), copyRow('Callback URL', hookUrl), copyRow('Verify token', s.verify)));
         parts.push(lastLine());
         parts.push(h('div', { class: 'row', style: 'margin-top:10px' },
-          h('button', { class: 'btn', onclick: draw }, 'Refresh'),
+          h('button', { class: 'btn', onclick: async () => { try { const r = await wa('subscribe'); toast(r.linked && r.linked.length ? 'Linked ✓ — now send "hi" on WhatsApp' : ('Not linked: ' + ((r.errors || []).join('; ') || 'no account found'))); } catch (e) { toast(e.message); } draw(); } }, 'Refresh'),
           h('button', { class: 'btn ghost', onclick: async () => { if (!confirm('Disconnect WhatsApp from Curio Web?')) return; await wa('forget_cloud'); draw(); } }, 'Disconnect')));
       } else if (s.connected) {
         parts.push(h('div', { class: 'steps', style: 'margin-top:12px' },

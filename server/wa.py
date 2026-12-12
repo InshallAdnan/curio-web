@@ -275,7 +275,28 @@ def set_cloud(a):
         raise ValueError(f'Could not reach Meta: {e}')
     ai.kv_set('wa_cloud', {'phone_id': pid, 'token': tok, 'app_secret': sec, 'number': info.get('display_phone_number') or ''}, secret=True)
     st = _st(); st.update({'owner': None, 'last_error': ''}); _save(st)
+    try: subscribe()
+    except Exception: pass
     return status()
+
+
+def subscribe(a=None):
+    """the WhatsApp account must be linked to the app, or Meta sends no messages to the webhook: find it from the token, link it"""
+    c = _cloud()
+    if not c: raise ValueError('Connect first.')
+    ids = []
+    try:
+        d = _g('GET', '/debug_token?input_token=' + urllib.parse.quote(c['token']), c['token']).get('data') or {}
+        for sc in d.get('granular_scopes') or []:
+            if sc.get('scope') in ('whatsapp_business_management', 'whatsapp_business_messaging'): ids += [str(x) for x in sc.get('target_ids') or []]
+    except WAError: pass
+    if a and a.get('waba'): ids.append(re.sub(r'\D', '', str(a['waba'])))
+    done, errs = [], []
+    for w in dict.fromkeys(i for i in ids if i):
+        try: _g('POST', f'/{w}/subscribed_apps', c['token'], {}); done.append(w)
+        except WAError as e: errs.append(f'{w}: {e}')
+    st = _st(); st['linked'] = done; st['last_error'] = '' if done else ('link: ' + ('; '.join(errs) or 'no WhatsApp account found in the token')); _save(st)
+    return {**status(), 'linked': done, 'errors': errs}
 
 
 def hook_verify(q):
@@ -333,7 +354,7 @@ def forget_cloud(a=None):
     ai.kv_set('wa_cloud', None); st = _st(); st['owner'] = None; _save(st); return status()
 
 
-OPS = {'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'forget_cloud': forget_cloud}
+OPS = {'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'subscribe': subscribe, 'forget_cloud': forget_cloud}
 
 
 def call(op, args):
