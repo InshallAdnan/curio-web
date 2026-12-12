@@ -295,6 +295,7 @@ def subscribe(a=None):
     for w in dict.fromkeys(i for i in ids if i):
         try: _g('POST', f'/{w}/subscribed_apps', c['token'], {}); done.append(w)
         except WAError as e: errs.append(f'{w}: {e}')
+    print('wa subscribe', json.dumps({'ids': ids, 'linked': done, 'errors': errs})[:600], flush=True)
     st = _st(); st['linked'] = done; st['last_error'] = '' if done else ('link: ' + ('; '.join(errs) or 'no WhatsApp account found in the token')); _save(st)
     return {**status(), 'linked': done, 'errors': errs}
 
@@ -309,6 +310,7 @@ def hook_verify(q):
 def hook(raw, sig):
     """one webhook call from Meta: checks the signature, answers each new message from you"""
     c = _cloud()
+    print('wa hook in', len(raw or b''), 'bytes, signed' if sig else 'no signature', flush=True)
     if not c: return 'off'
     good = 'sha256=' + hmac.new(c['app_secret'].encode(), raw, hashlib.sha256).hexdigest()
     if not sig or not hmac.compare_digest(good, sig): return 'bad signature'
