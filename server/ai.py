@@ -538,7 +538,10 @@ TRACKER_WRITE = """ADDING TO CURIO (this chat is WhatsApp): when the user clearl
 - NOTE = an idea, thought or thing to remember that is not a to-do.
 - Today is {today}, Pakistan time; kal (future) = {tomorrow}.
 - No @@ lines for questions or chit-chat. Never repeat an item that was already added earlier in this chat.
-- Keep the visible answer to one short line, e.g. "Task add kar diya: Client call, kal 5 baje"."""
+- Keep the visible answer to one short line, e.g. "Task add kar diya: Client call, kal 5 baje".
+WHATSAPP STYLE: plain short messages for a phone screen. No markdown headings, tables or links in [..](..) form; use *bold* and "- " lists only.
+Questions about money, tasks, notes or plans: answer from the Curio data given, exact numbers, at most ~8 lines.
+Pages are cited like [P1] — on WhatsApp write the page title instead."""
 
 def ask(a):
     import fin, fin_ai

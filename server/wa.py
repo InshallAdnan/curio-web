@@ -98,6 +98,14 @@ def forget(a=None):
 # ───────────────────────── one message ─────────────────────────
 _SAVE = re.compile(r'^\s*(save|saved|ok save|haan|han|yes|save all|sab save)\b([\d ,]*)$', re.I)
 _CANCEL = re.compile(r'^\s*(cancel|no|nahi|nahin|mat karo|chhor do|chor do)\s*$', re.I)
+_HELP = re.compile(r'^\s*(help|madad|menu|\?|kya kar sakte ho\??|kya kya kar sakte ho\??)\s*$', re.I)
+HELP = """*Curio — WhatsApp* 🤖
+*Tasks:* "kal 5 baje client call" · "logo revise karna hai" (bina date = raw task)
+*Notes:* "note: brand idea — …" · "yaad rakhna …"
+*Paise:* "aaj 1200 lunch Meezan se" → list aayegi → *save* / *save 1 3* / *cancel*
+*Poochein:* "aaj kya karna hai?" · "is mahine kitna kharch hua?" · "Meezan mein kitna hai?" · "meri goals?"
+*Reminders:* Tracker ke reminders yahan bhi aate hain (din mein ek message zaroor karein)
+*new chat* = naya chat · *help* = yeh list"""
 _NEW = re.compile(r'^\s*(/new|new chat|naya chat|nayi chat)\s*$', re.I)
 
 
@@ -142,6 +150,7 @@ def handle(key, st, m):
     elif t in ('image', 'video', 'document', 'sticker'): text = ((m.get(t) or {}).get('caption') or '').strip()
     if not text: return 'Abhi sirf text samajhta hoon — likh kar bhejein.'
     if _NEW.match(text): st['chat_id'] = None; st['cards_msg'] = None; return 'Naya chat shuru ✨'
+    if _HELP.match(text): return HELP
     sv, cn = _SAVE.match(text), _CANCEL.match(text)
     if sv or cn:
         c, pend = _pending(st)
