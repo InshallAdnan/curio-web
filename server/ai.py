@@ -403,6 +403,21 @@ def transcribe(data, mime='audio/ogg', name='voice.ogg'):
     """10.73: a voice note → text, with the same ChatGPT sign-in (OpenAI's transcription)"""
     import uuid as _u
     last = None
+    gk = kv_get('groq_key', secret=True)
+    if gk:                                                # 10.74: Groq's free Whisper (the ChatGPT sign-in is not allowed to transcribe)
+        b = '----curio' + _u.uuid4().hex
+        body = b''.join([f'--{b}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n'.encode(),
+                         f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + data + b'\r\n',
+                         f'--{b}--\r\n'.encode()])
+        req = urllib.request.Request('https://api.groq.com/openai/v1/audio/transcriptions', data=body, method='POST',
+                                     headers={'Authorization': 'Bearer ' + gk, 'Content-Type': f'multipart/form-data; boundary={b}', 'User-Agent': 'Curio-Web'})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r: return (json.loads(r.read() or b'{}').get('text') or '').strip()
+        except urllib.error.HTTPError as e:
+            try: msg = (json.loads(e.read() or b'{}').get('error') or {}).get('message') or ''
+            except ValueError: msg = ''
+            raise AIError('transcribe', f'Groq said {e.code}: {msg[:150]}')
+    raise AIError('transcribe', 'Voice ke liye Curio Web › Settings › WhatsApp mein free Groq key daalni hai (ChatGPT sign-in voice allow nahi karta).')
     for model in ('gpt-4o-mini-transcribe', 'whisper-1'):
         b = '----curio' + _u.uuid4().hex
         parts = [f'--{b}\r\nContent-Disposition: form-data; name="model"\r\n\r\n{model}\r\n'.encode(),

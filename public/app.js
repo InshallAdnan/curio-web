@@ -435,6 +435,11 @@
           h('div', { class: 'step' }, h('div', {}, 'Write to ', h('b', {}, s.number || 'the Curio number'), ' on WhatsApp — e.g. ', h('i', {}, '“kal 5 baje client call ka task”'), ' or ', h('i', {}, '“aaj 1200 lunch Meezan se”'), '. Only the first number that writes is answered (you).')),
           h('div', { class: 'step' }, h('div', {}, 'Money cards come as a list — reply ', h('b', {}, 'save'), ' (or ', h('b', {}, 'save 1 3'), ') or ', h('b', {}, 'cancel'), '. ', h('b', {}, 'new chat'), ' starts a fresh chat.')),
           h('div', { class: 'step' }, h('div', {}, 'Tracker reminders also come here — free while it is within 24 hours of your last WhatsApp message (send anything once a day to keep it on).'))));
+        const gk = h('input', { class: 'inp', type: 'password', placeholder: s.voice ? 'Saved ✓ — paste a new key to change' : 'Paste the Groq key (gsk_…)', autocomplete: 'off', spellcheck: 'false' });
+        parts.push(h('div', { class: 'step', style: 'margin-top:12px' }, h('div', { style: 'flex:1' },
+          h('b', {}, 'Voice notes ' + (s.voice ? '✓' : '(free key needed)')), ' — console.groq.com › sign in with Google › ', h('b', {}, 'API Keys › Create API Key'), ' › copy, paste here:',
+          h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:nowrap' }, gk,
+            h('button', { class: 'btn', onclick: async () => { try { await wa('set_groq', { key: gk.value }); gk.value = ''; toast('Voice notes on ✓'); draw(); } catch (e) { toast(e.message); } } }, 'Save')))));
         parts.push(h('details', { style: 'margin-top:10px' }, h('summary', { class: 'faint' }, 'Webhook (for Meta)'), copyRow('Callback URL', hookUrl), copyRow('Verify token', s.verify)));
         parts.push(lastLine());
         parts.push(h('div', { class: 'row', style: 'margin-top:10px' },

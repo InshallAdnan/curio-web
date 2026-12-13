@@ -75,7 +75,7 @@ def status(a=None):
     c = _cloud()
     return {'connected': bool(k), 'chatting': bool(st.get('to')), 'last_in': st.get('last_in'), 'last_error': st.get('last_error') or '',
             'listening': (st.get('busy_until') or 0) > time.time(),
-            'cloud': bool(c), 'number': (c or {}).get('number') or '', 'owner': bool(st.get('owner')), 'verify': _verify_token(),
+            'voice': bool(ai.kv_get('groq_key', secret=True)), 'cloud': bool(c), 'number': (c or {}).get('number') or '', 'owner': bool(st.get('owner')), 'verify': _verify_token(),
             'free_until': ((st.get('last_in_ts') or 0) + 24 * 3600) if c else 0}
 
 
@@ -581,7 +581,13 @@ def forget_cloud(a=None):
     ai.kv_set('wa_cloud', None); st = _st(); st['owner'] = None; _save(st); return status()
 
 
-OPS = {'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'subscribe': subscribe, 'forget_cloud': forget_cloud}
+def set_groq(a):
+    k = str(a.get('key') or '').strip()
+    if k and not k.startswith('gsk_'): raise ValueError('Groq key "gsk_" se shuru hoti hai.')
+    ai.kv_set('groq_key', k or None, secret=True); return status()
+
+
+OPS = {'set_groq': set_groq, 'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'subscribe': subscribe, 'forget_cloud': forget_cloud}
 
 
 def call(op, args):
