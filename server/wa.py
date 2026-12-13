@@ -103,6 +103,8 @@ HELP = """*Curio — WhatsApp* 🤖
 *Tasks:* "kal 5 baje client call" · "logo revise karna hai" (bina date = raw task)
 *Notes:* "note: brand idea — …" · "yaad rakhna …"
 *Paise:* "aaj 1200 lunch Meezan se" → list aayegi → *save* / *save 1 3* / *cancel*
+*Badlein:* "kal ka Dhuhr wudu done karo" · "Biryani wali entry ka title Office Lunch: Biryani karo" · "client call ko 6 baje karo" · "woh task delete karo"
+*Curio Changes:* "Curio change: editor mein columns chahiye" → Docs › Curio Changes mein entry
 *Poochein:* "aaj kya karna hai?" · "is mahine kitna kharch hua?" · "Meezan mein kitna hai?" · "meri goals?"
 *Reminders:* Tracker ke reminders yahan bhi aate hain (din mein ek message zaroor karein)
 *new chat* = naya chat · *help* = yeh list"""
@@ -164,10 +166,12 @@ def handle(key, st, m):
                     out.append(_card_line(n, r) if not cn else f'{n}. ✖ cancel')
                 except Exception as e: out.append(f'{n}. ⚠ {e}')
             return ('Save ho gaya:\n' if sv else 'Theek hai, chhor diya:\n') + '\n'.join(out)
-    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True})
+    if st.get('pending_del') and (sv or cn or re.match(r'^\s*(haan|han|ji|jee|yes|ok)\s*$', text, re.I)):
+        return _do_deletes(st, not cn)
+    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': _write_ctx()})
     st['chat_id'] = r['id']; msg = r['msg']; acts = msg.get('actions') or []
     reply = (msg.get('content') or '').strip()
-    done = _add(msg.get('adds') or [])
+    done = _apply(msg.get('adds') or [], st)
     if done: reply = (reply + '\n\n' if reply else '') + '\n'.join(done)
     if acts:
         st['cards_msg'] = r['index']
@@ -178,23 +182,173 @@ def handle(key, st, m):
     return reply or '…'
 
 
-def _add(adds):
-    """10.71: tasks / notes the AI was asked to add → the Tracker (same as adding them on the web)"""
-    import tracker
+def _write_ctx():
+    """10.72: what the WhatsApp AI may change — with ids (check-ins, tasks, recent money, Docs databases)"""
+    import tracker, fin, pages
     out = []
-    for x in adds[:8]:
+    try:
+        def tk(c):
+            M = tracker.M; t = M.today(); y = t - timedelta(days=1); o = []
+            logs = {(r[0], r[1]): r[2] for r in c.execute('SELECT habit_id, day, state FROM habit_log WHERE day>=?', (M.iso(y),))}
+            hs = [h for h in M.habits(c) if h.get('kind', 'build') == 'build']
+            o.append('Check-ins (id: name time — yesterday / today): ' + '; '.join(
+                f"{h['id']}: {h['name']}{' ' + h['time'] if h.get('time') else ''} — {logs.get((h['id'], M.iso(y))) or '-'} / {logs.get((h['id'], M.iso(t))) or '-'}" for h in hs[:60]))
+            lo, hi = M.iso(t - timedelta(days=7)), M.iso(t + timedelta(days=14))
+            ts = [x for x in M.tasks(c) if (not x['day'] and not x['done_at']) or (x['day'] and lo <= x['day'] <= hi)]
+            o.append('Tasks (#id day time title [state]): ' + '; '.join(
+                f"#{x['id']} {x['day'] or 'no-date'} {x['time'] or ''} {x['title']} [{'done' if x['done_at'] else 'open'}]" for x in ts[:80]))
+            return '\n'.join(o)
+        out.append(tracker.run(tk))
+    except Exception as e: out.append(f'(Tracker not readable: {e})')
+    try:
+        def fx(con):
+            from finance import ledger
+            rows = ledger.list_transactions(con, limit=30)
+            o = ['Recent Finance transactions (#id date amount title | category | account): ' + '; '.join(
+                f"#{r['id']} {r['date']} {'+' if r['kind'] == 'income' else '-'}{r['amount']:g} {r['currency']} {r['title'] or ''} | {r['category_name'] or '-'} | {r['account_name']}" for r in rows)]
+            o.append('Accounts: ' + ', '.join(a['name'] for a in ledger.accounts(con, True)))
+            o.append('Categories: ' + ', '.join(f"{c['name']} ({c['kind']})" for c in ledger.categories(con)))
+            return '\n'.join(o)
+        out.append(fin.run(fx))
+    except Exception as e: out.append(f'(Finance not readable: {e})')
+    try: out.append('Docs pages with a database: ' + ', '.join(sorted(_doc_dbs().keys())[:40]))
+    except Exception: pass
+    return '\n'.join(out)
+
+
+def _doc_dbs():
+    """page title (lower) → database id, for pages that hold a database"""
+    import pages
+    return pages.run(_doc_dbs_in)
+
+
+def _doc_dbs_in():
+    import pages
+    found = {}
+    with pages.connect() as c:
+        for r in c.execute("SELECT title, content FROM docs WHERE archived=0 AND db IS NULL AND content LIKE '%\"dbId\"%'"):
+            m = re.search(r'"dbId"\s*:\s*"([0-9a-f]+)"', r['content'] or '')
+            if m and r['title']: found.setdefault(r['title'].strip().lower(), m.group(1))
+        for r in c.execute('SELECT id, title FROM dbs'):
+            if (r['title'] or '').strip() and r['title'] != 'Untitled': found.setdefault(r['title'].strip().lower(), r['id'])
+    return found
+
+
+def _para(text):
+    import uuid
+    return {'id': str(uuid.uuid4()), 'type': 'paragraph', 'props': {'textColor': 'default', 'backgroundColor': 'default', 'textAlignment': 'left'},
+            'content': [{'type': 'text', 'text': text, 'styles': {}}], 'children': []}
+
+
+def _find_page(name):
+    import pages
+    return pages.run(_find_page_in, name)
+
+
+def _find_page_in(name):
+    import pages
+    n = (name or '').strip().lower()
+    with pages.connect() as c:
+        rows = c.execute('SELECT id, title FROM docs WHERE archived=0 AND db IS NULL').fetchall()
+    for r in rows:
+        if (r['title'] or '').strip().lower() == n: return r['id']
+    for r in rows:
+        if n and n in (r['title'] or '').lower(): return r['id']
+    return None
+
+
+def _apply(adds, st):
+    """10.71/10.72: run the AI's @@ lines (Tracker, Finance, Docs). Deletes wait for "haan" / "save". → lines for the reply"""
+    import tracker, fin, pages
+    out = []
+    for x in adds[:10]:
+        k = x.get('kind'); name = x.get('title') or x.get('id') or k
         try:
-            if x.get('kind') == 'task':
+            if k == 'task':
                 day = x.get('day') if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(x.get('day') or '')) else None
                 tm = x.get('time') if day and re.fullmatch(r'\d{2}:\d{2}', str(x.get('time') or '')) else None
                 tracker.call('task_save', {'task': {'title': str(x.get('title') or '').strip()[:200], 'day': day, 'time': tm,
                                                     'minutes': int(x.get('minutes') or 30), 'remind': 10 if tm else -1}})
                 out.append('✅ Task: ' + str(x.get('title')) + (f' · {day}' if day else ' · raw (bina date)') + (f' {tm}' if tm else ''))
-            elif x.get('kind') == 'note':
+            elif k == 'task_edit':
+                tid = int(x['id']); old = tracker.call('task', {'id': tid})
+                if not old: raise ValueError('task nahi mila')
+                t = {'id': tid}
+                for f in ('title', 'day', 'time', 'minutes'):
+                    if f in x and f != 'id': t[f] = x[f]
+                if 'time' in t: t['remind'] = 10 if t['time'] else -1
+                if len(t) > 1: tracker.call('task_save', {'task': t})
+                if 'done' in x: tracker.call('task_done', {'id': tid, 'on': bool(x['done'])})
+                new = tracker.call('task', {'id': tid})
+                out.append(f"✅ Task badla: {new['title']} · {new['day'] or 'bina date'} {new['time'] or ''}" + (' · done ✔' if new.get('done_at') else ''))
+            elif k == 'check':
+                hid = int(x['id']); day = str(x.get('day') or '')[:10]; state = {'clear': None, 'undo': None}.get(x.get('state'), x.get('state') or 'done')
+                if state not in ('done', 'skip', None): raise ValueError('state done/skip/clear')
+                tracker.call('habit_log', {'id': hid, 'day': day or None, 'state': state})
+                h = tracker.call('habit', {'id': hid})
+                out.append(f"✅ Check-in: {h['name']} · {day or 'aaj'} → {state or 'khali'}")
+            elif k == 'note':
                 tracker.call('notes_save', {'note': {'title': str(x.get('title') or '')[:200], 'content': str(x.get('content') or ''), 'tags': []}})
                 out.append('📝 Note: ' + str(x.get('title') or x.get('content') or '')[:80])
-        except Exception as e: out.append(f'⚠ Add nahi hua ({x.get("title") or x.get("kind")}): {str(e)[:120]}')
+            elif k == 'tx_edit':
+                def ed(con, x=x):
+                    from finance import ledger
+                    tid = int(x['id']); r = ledger.transaction(con, tid)
+                    if not r: raise ValueError('transaction nahi mili')
+                    acc, cat = r['account_id'], r['category_id']
+                    if x.get('account'):
+                        m = [a for a in ledger.accounts(con, True) if str(x['account']).lower() in a['name'].lower()]
+                        if not m: raise ValueError(f"account '{x['account']}' nahi mila")
+                        acc = m[0]['id']
+                    if x.get('category'):
+                        m = [c for c in ledger.categories(con, r['kind']) if c['name'].lower() == str(x['category']).lower()]
+                        cat = m[0]['id'] if m else ledger.add_category(con, str(x['category']), r['kind'])
+                    amt = float(x['amount']) if x.get('amount') not in (None, '') else r['amount']
+                    ledger.update_transaction(con, tid, x.get('date') or r['date'], acc, r['kind'], amt, r['fee'], x.get('title', r['title']) or '', cat, r['note'], r['attachment'])
+                    n = ledger.transaction(con, tid)
+                    return f"✅ Finance badla: {n['date']} · {n['amount']:g} · {n['title'] or ''}"
+                out.append(fin.run(ed))
+            elif k in ('tx_delete', 'task_delete'):
+                st.setdefault('pending_del', []).append({'kind': k, 'id': int(x['id'])})
+                out.append(f"🗑 Delete #{x['id']} ({'Finance' if k == 'tx_delete' else 'Task'}) — pakka? *haan* likhein, warna *cancel*")
+            elif k == 'doc_row':
+                dbs = _doc_dbs(); pg = str(x.get('page') or 'Curio Changes').strip().lower()
+                dbid = dbs.get(pg) or next((v for kk, v in dbs.items() if pg in kk), None)
+                if not dbid: raise ValueError(f"'{x.get('page')}' database nahi mila")
+                def add_row(x=x, dbid=dbid):
+                    d = pages.db_get(dbid); props = {}
+                    for pr in d['db']['props']:
+                        if pr.get('type') == 'status' and pr.get('options'): props[pr['id']] = pr['options'][0]['id']
+                        if pr.get('type') == 'date': props[pr['id']] = datetime.now(PK).strftime('%Y-%m-%d')
+                    row = pages.row_create(dbid, {'title': str(x.get('title') or '')[:200], 'props': props})
+                    if x.get('details'): pages.update(row['id'], {'content': json.dumps([_para(str(x['details'])[:4000])])})
+                pages.run(add_row)
+                out.append(f"✅ {x.get('page') or 'Curio Changes'}: {x.get('title')}")
+            elif k == 'page_add':
+                pid = _find_page(x.get('page'))
+                if not pid: raise ValueError(f"page '{x.get('page')}' nahi mila")
+                def addp(x=x, pid=pid):
+                    doc = pages.get_doc(pid); blocks = json.loads(doc.get('content') or '[]')
+                    blocks.append(_para(str(x.get('text') or '')[:4000]))
+                    pages.update(pid, {'content': json.dumps(blocks)}); return doc.get('title')
+                out.append(f"✅ Page '{pages.run(addp)}' mein add kiya")
+            else: out.append(f'⚠ {k}: yeh kaam abhi nahi hota')
+        except Exception as e: out.append(f'⚠ Nahi hua ({name}): {str(e)[:140]}')
     return out
+
+
+def _do_deletes(st, yes):
+    import tracker, fin
+    pend = st.pop('pending_del', None) or []
+    if not yes: return 'Theek hai, kuch delete nahi kiya.'
+    out = []
+    for p in pend:
+        try:
+            if p['kind'] == 'tx_delete': fin.call('tx_delete', {'ids': [p['id']]})
+            else: tracker.call('task_delete', {'id': p['id']})
+            out.append(f"🗑 Delete ho gaya #{p['id']}")
+        except Exception as e: out.append(f"⚠ #{p['id']}: {str(e)[:120]}")
+    return '\n'.join(out)
 
 
 # ───────────────────────── the clock ─────────────────────────

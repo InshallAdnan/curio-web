@@ -531,17 +531,25 @@ def _save_chat(cid, title, created, msgs):
 
 
 
-TRACKER_WRITE = """ADDING TO CURIO (this chat is WhatsApp): when the user clearly asks to add, plan, note or remind something, ALSO put one line per item at the very end of your answer, exactly like:
-@@TASK {"title": "Client call", "day": "2026-01-31", "time": "17:00", "minutes": 30}
-@@NOTE {"title": "Logo idea", "content": "..."}
-- TASK = something to do. day = YYYY-MM-DD or null (no day = a raw task to plan later). time = HH:MM (24 h) or null. minutes default 30.
-- NOTE = an idea, thought or thing to remember that is not a to-do.
-- Today is {today}, Pakistan time; kal (future) = {tomorrow}.
-- No @@ lines for questions or chit-chat. Never repeat an item that was already added earlier in this chat.
-- Keep the visible answer to one short line, e.g. "Task add kar diya: Client call, kal 5 baje".
-WHATSAPP STYLE: plain short messages for a phone screen. No markdown headings, tables or links in [..](..) form; use *bold* and "- " lists only.
-Questions about money, tasks, notes or plans: answer from the Curio data given, exact numbers, at most ~8 lines.
-Pages are cited like [P1] — on WhatsApp write the page title instead."""
+TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Curio. To do it, put one line per action at the very end of your answer, exactly in this form (JSON on one line):
+@@TASK {"title": "Client call", "day": "2026-01-31", "time": "17:00", "minutes": 30}        ← new task (day/time may be null = raw task)
+@@TASK_EDIT {"id": 12, "title": "...", "day": "YYYY-MM-DD", "time": "HH:MM", "done": true}  ← change a task: give only what changes
+@@TASK_DELETE {"id": 12}
+@@CHECK {"id": 5, "day": "YYYY-MM-DD", "state": "done"}        ← check-in / habit: state done | skip | clear
+@@NOTE {"title": "Logo idea", "content": "..."}               ← Tracker note
+@@TX_EDIT {"id": 341, "title": "...", "amount": 150, "date": "YYYY-MM-DD", "category": "Office Lunch", "account": "Meezan Bank"}  ← change a Finance transaction: only what changes
+@@TX_DELETE {"id": 341}
+@@DOC_ROW {"page": "Curio Changes", "title": "short title", "details": "longer text"}   ← add an entry to a Docs database (by its page name)
+@@PAGE_ADD {"page": "Page name", "text": "..."}               ← add a paragraph at the end of a Docs page
+Rules:
+- Use ONLY ids from "CURIO DATA YOU CAN CHANGE". Match names loosely (Dhuhr = Zuhr = Dahur; "wadu" = wudu = wazu). If two could match, ask which one — no @@ line then.
+- NEVER say you did / are doing something without its @@ line. Curio runs the lines and adds ✅ / ⚠ itself, so say it short ("Kar diya:" + what), don't repeat details.
+- New money entries still use the Finance block above (not these lines). Deletes are asked to the user again by Curio before they happen.
+- "Curio Changes" = the user's list of change requests for the Curio app: when they say "Curio mein yeh change chahiye / add to Curio changes / note for Curio", use @@DOC_ROW with page "Curio Changes".
+- Today is {today}, Pakistan time; kal (future) = {tomorrow}; kal (past, e.g. "kal ka namaz") = {yesterday}.
+- No @@ lines for questions or chit-chat. Never repeat an action that was already done earlier in this chat.
+WHATSAPP STYLE: plain short messages for a phone screen. No markdown headings, tables or [..](..) links; use *bold* and "- " lists only.
+Questions about money, tasks, notes or plans: answer from the Curio data given, exact numbers, at most ~8 lines. Pages are cited like [P1] — on WhatsApp write the page title instead."""
 
 def ask(a):
     import fin, fin_ai
@@ -571,6 +579,7 @@ def ask(a):
         for i, p in enumerate(found, 1): parts.append(f'[P{i}] {p["icon"]} {p["title"]}\n{p["text"]}')
     if card: parts.append('Finance book:\n' + card + ('\n' + detail if detail else ''))
     if track: parts.append('Tracker (read only — tasks, check-ins, habits, sleep, goals, notes):\n' + track)
+    if a.get('write_ctx'): parts.append('CURIO DATA YOU CAN CHANGE (use these ids in @@ lines):\n' + str(a['write_ctx'])[:9000])
     note = '\n\n'.join(parts)
     system = SYSTEM
     if card:
@@ -580,7 +589,7 @@ def ask(a):
     convo = hist + [{'role': 'user', 'content': text if not note else f'{text}\n\n---\n{note}'}]
     if a.get('tracker_write'):
         from datetime import datetime as _dt, timedelta as _td
-        _now = _dt.now(); system += '\n' + TRACKER_WRITE.replace('{today}', _now.strftime('%Y-%m-%d (%A)')).replace('{tomorrow}', (_now + _td(days=1)).strftime('%Y-%m-%d'))
+        _now = _dt.now(); system += '\n' + TRACKER_WRITE.replace('{today}', _now.strftime('%Y-%m-%d (%A)')).replace('{tomorrow}', (_now + _td(days=1)).strftime('%Y-%m-%d')).replace('{yesterday}', (_now - _td(days=1)).strftime('%Y-%m-%d'))
     model_pick = a.get('model') or c['chatgpt_model']
     looked = []
     for _ in range(3):                                   # the AI may look records up (up to twice) before it answers
@@ -601,7 +610,7 @@ def ask(a):
     if a.get('tracker_write'):                            # 10.71 (WhatsApp): "@@TASK {...}" / "@@NOTE {...}" lines → added by wa.py
         keep = []
         for ln in shown.split('\n'):
-            mt = re.match(r'\s*@@(TASK|NOTE)\s*(\{.*\})\s*$', ln)
+            mt = re.match(r'\s*@@([A-Z_]+)\s*(\{.*\})\s*$', ln)
             if not mt: keep.append(ln); continue
             try: adds.append({'kind': mt.group(1).lower(), **json.loads(mt.group(2))})
             except ValueError: pass
@@ -655,8 +664,22 @@ def settings(a=None):
     return {'cfg': cfg(), 'chatgpt': status()}
 
 
+
+def ask_web(a):
+    """10.72: Ask AI on the web can also act (same as WhatsApp): tasks, check-ins, notes, Finance edits, Docs entries"""
+    import wa
+    r = ask({**a, 'tracker_write': True, 'write_ctx': wa._write_ctx()})
+    adds = r['msg'].get('adds') or []
+    if adds:
+        st = {}; lines = wa._apply(adds, st)
+        if st.get('pending_del'): lines = [l for l in lines if not l.startswith('🗑')] + ['(Delete sirf WhatsApp se hota hai, ya app mein khud karein.)']
+        r['msg']['content'] = (r['msg'].get('content') or '').rstrip() + '\n\n' + '\n'.join(lines)
+        c = chat({'id': r['id']})
+        if c: c['msgs'][r['index']]['content'] = r['msg']['content']; _save_chat(r['id'], c['title'], c['created'], c['msgs'])
+    return r
+
 OPS = {'settings': settings, 'set_cfg': set_cfg, 'status': status, 'start': start, 'finish': finish, 'logout': logout, 'reset': reset,
-       'models': models, 'chats': chats, 'chat': chat, 'rename': rename, 'delete': delete, 'ask': ask,
+       'models': models, 'chats': chats, 'chat': chat, 'rename': rename, 'delete': delete, 'ask': ask_web,
        'fin_card': fin_card, 'fin_meta': fin_meta}
 
 
