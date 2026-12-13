@@ -13,11 +13,12 @@
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 .tbar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-.tbar .in { max-width: 980px; margin: 0 auto; padding: 8px 14px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.tbar .in { max-width: none; margin: 0; padding: 8px 28px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .tbar .in::-webkit-scrollbar { display: none; }
 .tab { padding: 8px 13px; border-radius: 18px; border: 0; background: none; color: var(--muted); font-weight: 700; cursor: pointer; white-space: nowrap; }
 .tab.on { background: var(--ink); color: var(--bg); }
-.wrap { max-width: 980px; margin: 0 auto; padding: 14px 14px 90px; }
+.wrap { max-width: none; margin: 0; padding: 14px 28px 90px; }
+@media (max-width: 700px) { .tbar .in { padding: 8px 12px; } .wrap { padding: 12px 12px 90px; } }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; box-shadow: var(--shadow); margin-bottom: 12px; }
 .card h3 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
 .card h3 .sp { flex: 1; }

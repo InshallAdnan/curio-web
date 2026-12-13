@@ -19,13 +19,13 @@ a { color: inherit; }
 
 /* ── top bar ── */
 .fbar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-.fbar .in { max-width: 1240px; margin: 0 auto; padding: 10px 24px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.fbar .in { max-width: none; margin: 0; padding: 10px 28px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .fbar .in::-webkit-scrollbar { display: none; }
 .pillnav { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 10px; border: 0; background: none; color: var(--muted); font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .pillnav:hover { background: var(--hover); color: var(--ink); }
 .pillnav.on { background: var(--soft); color: var(--accent); }
 .pillnav svg { width: 16px; height: 16px; }
-.wrap { max-width: 1240px; margin: 0 auto; padding: 22px 24px 70px; }
+.wrap { max-width: none; margin: 0; padding: 22px 28px 70px; }
 .head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .head h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
 .head .sub { color: var(--muted); margin-top: 2px; }
