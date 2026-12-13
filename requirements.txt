@@ -1,1 +1,2 @@
-# no packages: the server uses the Python standard library only
+# 10.76: Pillow only for picture thumbnails (everything else is the standard library)
+Pillow>=10

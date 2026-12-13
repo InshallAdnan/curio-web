@@ -63,7 +63,11 @@ def app(env, start):
         if path == '/health': return send('200 OK', {'ok': True, 'db': 'turso' if isinstance(tdb.remote(), tdb.Turso) else 'local', 'auth': auth.configured()})
         if path.startswith('/file/'):
             import r2
-            mime, data, rkey = r2.lookup(path[6:])
+            fid = path[6:]
+            if r.q.get('w', '').isdigit():                                   # 10.76: small pictures for boards and grids
+                try: fid = r2.thumb(fid, int(r.q['w'])) or fid
+                except Exception as e: print('thumb failed', fid, str(e)[:160], flush=True)
+            mime, data, rkey = r2.lookup(fid)
             if rkey and r2.on(): return redirect(r2.read_url(rkey), [('Cache-Control', 'private, max-age=3600')])     # 10.52: big files live on R2
             if data is None: return send('404 Not Found', {'error': 'not found'})
             start('200 OK', [('Content-Type', mime), ('Content-Length', str(len(data))), ('Cache-Control', 'private, max-age=31536000, immutable')]); return [bytes(data)]

@@ -153,19 +153,40 @@ def status():
     return out
 
 
-def put_bytes(name, mime, data, origin='whatsapp'):
+def put_bytes(name, mime, data, origin='whatsapp', fid=None):
     """10.73: bytes this server already has (a WhatsApp picture) → a Curio file. R2 when it is on, else the database."""
     import urllib.request
     if not on():
-        fid = _fid(name, mime)
+        fid = fid or _fid(name, mime)
         _db([('INSERT OR REPLACE INTO files (id, name, mime, data, size, created, r2, origin) VALUES (?,?,?,?,?,?,?,?)',
               (fid, name[:200], mime, data, len(data), time.time(), None, origin))])
         return {'id': fid, 'url': f'/api/file/{fid}'}
-    st = start({'name': name, 'size': len(data), 'mime': mime})
+    st = start({'name': name, 'size': len(data), 'mime': mime, **({'id': fid} if fid else {})})
     put = urllib.request.Request(st['put'], data=data, method='PUT', headers={'Content-Type': st['mime'], 'User-Agent': 'Curio-Web/1.0'})
     with urllib.request.urlopen(put, timeout=90) as r:
         if r.status >= 300: raise ValueError(f'R2 said {r.status}')
     return done({'id': st['id'], 'name': name, 'mime': st['mime'], 'size': len(data)}, origin=origin)
+
+
+def thumb(fid, w):
+    """10.76: a small WebP of a picture (made once, kept as its own file) → its id, or None (then the original is used)"""
+    import io, urllib.request
+    w = 240 if w <= 240 else 480 if w <= 480 else 900
+    stem = re.sub(r'\.\w+$', '', fid); tid = f'{stem}_w{w}.webp'
+    if has([tid]): return tid
+    mime, data, rkey = lookup(fid)
+    if not mime or not mime.startswith('image/') or mime in ('image/gif', 'image/svg+xml'): return None
+    if data is None:
+        if not (rkey and on()): return None
+        with urllib.request.urlopen(urllib.request.Request(read_url(rkey), headers={'User-Agent': 'Curio-Web/1.0'}), timeout=40) as r: data = r.read(60_000_000)
+    from PIL import Image, ImageOps
+    im = Image.open(io.BytesIO(bytes(data))); im = ImageOps.exif_transpose(im)
+    if im.width <= w * 1.15 and len(data) < 250_000: return None             # already small
+    im.thumbnail((w, w * 3))
+    if im.mode not in ('RGB', 'RGBA'): im = im.convert('RGBA' if 'A' in im.getbands() else 'RGB')
+    buf = io.BytesIO(); im.save(buf, 'WEBP', quality=78, method=4)
+    put_bytes(tid, 'image/webp', buf.getvalue(), origin='thumb', fid=tid)
+    return tid
 
 
 # ───────────────────────── a file from a link (Notion import without downloading anything yourself) ─────────────────────────

@@ -437,7 +437,7 @@
     const mcard = (n) => {                                        // 10.68: pictures and videos (from each card's page in Docs › Vision Board)
       const m = n.media; const page = n.page_id && n.page_id !== '-';
       const pic = m ? (m.kind === 'video' ? h('div', { class: 'mvid' }, h('video', { src: m.url, muted: true, playsinline: true, preload: 'metadata' }), h('span', { class: 'mplay' }, '▶'))
-                         : h('img', { src: m.url, loading: 'lazy', alt: n.title || '' }))
+                         : h('img', { src: /^\/api\/file\//.test(m.url || '') ? m.url + (m.url.includes('?') ? '&' : '?') + 'w=480' : m.url, loading: 'lazy', decoding: 'async', alt: n.title || '' }))
         : h('div', { class: 'mnone' }, page ? 'Picture is coming…' : 'Picture is still on the PC — open Curio there once');
       return h('div', { class: 'mcard', onclick: () => page ? openDoc(n.page_id, n.title || n.section) : null }, pic,
         n.title ? h('b', {}, n.title) : null, n.text ? h('div', { class: 'mtext' }, n.text) : null, meta(n));

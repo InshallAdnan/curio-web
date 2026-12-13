@@ -82,7 +82,7 @@
     const m = it.media || [], first = m[0];
     const vid = m.some(x => x.kind === 'video');
     const img = first ? (isMov(first.file) ? h('video', { src: fileUrl(first.file) + '#t=0.5', muted: true, playsinline: true, preload: 'metadata', style: 'width:100%;display:block' })
-      : h('img', { src: fileUrl(first.file), loading: 'lazy', alt: '', style: first.w && first.h ? `aspect-ratio:${first.w}/${first.h}` : null }))
+      : h('img', { src: fileUrl(first.file) + '?w=480', loading: 'lazy', decoding: 'async', alt: '', style: first.w && first.h ? `aspect-ratio:${first.w}/${first.h}` : null }))
       : h('div', { class: 'noimg' }, it.title || it.url || 'No picture');
     const p = PL[it.platform] || [it.platform];
     return h('div', { class: 'tile', onclick: () => viewer(it) }, img,
