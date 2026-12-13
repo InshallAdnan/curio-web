@@ -153,6 +153,21 @@ def status():
     return out
 
 
+def put_bytes(name, mime, data, origin='whatsapp'):
+    """10.73: bytes this server already has (a WhatsApp picture) → a Curio file. R2 when it is on, else the database."""
+    import urllib.request
+    if not on():
+        fid = _fid(name, mime)
+        _db([('INSERT OR REPLACE INTO files (id, name, mime, data, size, created, r2, origin) VALUES (?,?,?,?,?,?,?,?)',
+              (fid, name[:200], mime, data, len(data), time.time(), None, origin))])
+        return {'id': fid, 'url': f'/api/file/{fid}'}
+    st = start({'name': name, 'size': len(data), 'mime': mime})
+    put = urllib.request.Request(st['put'], data=data, method='PUT', headers={'Content-Type': st['mime'], 'User-Agent': 'Curio-Web/1.0'})
+    with urllib.request.urlopen(put, timeout=90) as r:
+        if r.status >= 300: raise ValueError(f'R2 said {r.status}')
+    return done({'id': st['id'], 'name': name, 'mime': st['mime'], 'size': len(data)}, origin=origin)
+
+
 # ───────────────────────── a file from a link (Notion import without downloading anything yourself) ─────────────────────────
 FROM_HOSTS = ('file.notion.com', 'file.notion.so', 'prod-files-secure.s3.us-west-2.amazonaws.com', 's3.us-west-2.amazonaws.com',
               's3-us-west-2.amazonaws.com', 'secure.notion-static.com')

@@ -104,7 +104,8 @@ HELP = """*Curio — WhatsApp* 🤖
 *Notes:* "note: brand idea — …" · "yaad rakhna …"
 *Paise:* "aaj 1200 lunch Meezan se" → list aayegi → *save* / *save 1 3* / *cancel*
 *Badlein:* "kal ka Dhuhr wudu done karo" · "Biryani wali entry ka title Office Lunch: Biryani karo" · "client call ko 6 baje karo" · "woh task delete karo"
-*Curio Changes:* "Curio change: editor mein columns chahiye" → Docs › Curio Changes mein entry
+*Curio Changes:* "Curio change: editor mein columns chahiye" → Docs › Curio Changes mein entry (screenshot bhi bhej sakte hain)
+*Voice note:* bol kar bhejein — Curio sun kar likh leta hai
 *Poochein:* "aaj kya karna hai?" · "is mahine kitna kharch hua?" · "Meezan mein kitna hai?" · "meri goals?"
 *Reminders:* Tracker ke reminders yahan bhi aate hain (din mein ek message zaroor karein)
 *new chat* = naya chat · *help* = yeh list"""
@@ -143,14 +144,39 @@ def _pending(st):
     return c, [(i, p) for i, p in enumerate(acts) if p.get('status') == 'pending']
 
 
-def handle(key, st, m):
+def _media(c, mid):
+    """a WhatsApp picture / voice note / file → (bytes, mime)"""
+    info = _g('GET', f'/{mid}', c['token'])
+    req = urllib.request.Request(info['url'], headers={'Authorization': f"Bearer {c['token']}", 'User-Agent': 'Curio-Web'})
+    with urllib.request.urlopen(req, timeout=60) as r: return r.read(), (info.get('mime_type') or r.headers.get('Content-Type') or 'application/octet-stream').split(';')[0]
+
+
+def handle(key, st, m, c=None):
     """→ the reply text"""
-    now = datetime.now(PK); text = ''
+    import base64, r2
+    now = datetime.now(PK); text = ''; images = []; heard = ''
     t = m.get('type')
     if t == 'text': text = ((m.get('text') or {}).get('body') or '').strip()
-    elif t in ('audio', 'voice'): return 'Voice note abhi main nahi samajh sakta 🙏 Keyboard ka mic (voice typing) use karein — wo text bhejta hai.'
-    elif t in ('image', 'video', 'document', 'sticker'): text = ((m.get(t) or {}).get('caption') or '').strip()
-    if not text: return 'Abhi sirf text samajhta hoon — likh kar bhejein.'
+    elif t in ('audio', 'voice'):
+        if not c: return 'Voice note yahan abhi nahi samajh sakta — likh kar bhejein.'
+        try:
+            data, mime = _media(c, (m.get(t) or {}).get('id'))
+            text = heard = ai.transcribe(data, mime, 'voice.' + (mime.split('/')[-1].split(';')[0] or 'ogg'))
+        except Exception as e: return f'⚠ Voice note text mein nahi badal saka: {str(e)[:160]}'
+        if not text: return 'Voice note mein kuch samajh nahi aaya — dobara bolein ya likh dein.'
+    elif t in ('image', 'document', 'video', 'sticker'):
+        o = m.get(t) or {}; text = (o.get('caption') or '').strip()
+        if c and t in ('image', 'document'):
+            try:
+                data, mime = _media(c, o.get('id'))
+                name = o.get('filename') or f"whatsapp-{now:%Y%m%d-%H%M%S}.{(mime.split('/')[-1] or 'jpg').replace('jpeg', 'jpg')}"
+                f = r2.put_bytes(name, mime, data)
+                st['last_media'] = {'url': f['url'], 'mime': mime, 'name': name, 'ts': time.time(), 'kind': 'image' if mime.startswith('image/') else 'file'}
+                if mime.startswith('image/') and len(data) < 3_500_000: images = ['data:' + mime + ';base64,' + base64.b64encode(data).decode()]
+            except Exception as e: return f'⚠ Picture save nahi ho saki: {str(e)[:160]}'
+        if not text:
+            if st.get('last_media') and time.time() - st['last_media']['ts'] < 60: text = '(Main ne ek picture bheji hai, bina text ke. Agar pichli baat se saaf hai ke kahan lagani hai to wahan "image": true ke saath add karo, warna mujh se poocho kahan add karun.)'
+            else: return 'Yeh cheez abhi nahi samajhta — likh kar bhejein.'
     if _NEW.match(text): st['chat_id'] = None; st['cards_msg'] = None; return 'Naya chat shuru ✨'
     if _HELP.match(text): return HELP
     sv, cn = _SAVE.match(text), _CANCEL.match(text)
@@ -168,11 +194,12 @@ def handle(key, st, m):
             return ('Save ho gaya:\n' if sv else 'Theek hai, chhor diya:\n') + '\n'.join(out)
     if st.get('pending_del') and (sv or cn or re.match(r'^\s*(haan|han|ji|jee|yes|ok)\s*$', text, re.I)):
         return _do_deletes(st, not cn)
-    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': _write_ctx()})
+    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': _write_ctx(st), **({'images': images} if images else {})})
     st['chat_id'] = r['id']; msg = r['msg']; acts = msg.get('actions') or []
     reply = (msg.get('content') or '').strip()
     done = _apply(msg.get('adds') or [], st)
     if done: reply = (reply + '\n\n' if reply else '') + '\n'.join(done)
+    if heard: reply = f'🎤 _{heard[:300]}_\n\n' + reply
     if acts:
         st['cards_msg'] = r['index']
         lines = [_card_line(n, p) for n, p in enumerate(acts, 1)]
@@ -182,10 +209,20 @@ def handle(key, st, m):
     return reply or '…'
 
 
-def _write_ctx():
+def _write_ctx(st=None):
     """10.72: what the WhatsApp AI may change — with ids (check-ins, tasks, recent money, Docs databases)"""
     import tracker, fin, pages
     out = []
+    try:
+        rec = list((st or {}).get('recent_rows') or [])
+        dbid = _doc_dbs().get('curio changes')
+        if dbid:
+            rows = pages.run(lambda: pages.db_get(dbid))['rows'][-8:]
+            rec += [{'id': r['id'], 'title': r['title'], 'page': 'Curio Changes'} for r in rows if r['id'] not in {x['id'] for x in rec}]
+        if rec: out.append('Recent Docs entries (row id: page › title): ' + '; '.join(f"{r['id']}: {r['page']} › {r['title']}" for r in rec[-14:]))
+    except Exception: pass
+    m = (st or {}).get('last_media')
+    if m and time.time() - m['ts'] < 7200: out.append(f"Last picture/file the user sent: {m['name']} ({int((time.time() - m['ts']) / 60)} min ago) — attach it with \"image\": true")
     try:
         def tk(c):
             M = tracker.M; t = M.today(); y = t - timedelta(days=1); o = []
@@ -257,6 +294,21 @@ def _find_page_in(name):
     return None
 
 
+def _img_block(st):
+    import uuid
+    m = st.get('last_media')
+    if not m or time.time() - m['ts'] > 7200: raise ValueError('koi picture nahi mili — pehle picture bhejein')
+    if m['kind'] == 'image':
+        return {'id': str(uuid.uuid4()), 'type': 'image', 'props': {'url': m['url'], 'name': m['name'], 'caption': '', 'showPreview': True, 'previewWidth': 640, 'textAlignment': 'left', 'backgroundColor': 'default'}, 'children': []}
+    return {'id': str(uuid.uuid4()), 'type': 'file', 'props': {'url': m['url'], 'name': m['name'], 'caption': '', 'backgroundColor': 'default'}, 'children': []}
+
+
+def _append(pages, pid, blocks):
+    doc = pages.get_doc(pid); old = json.loads(doc.get('content') or '[]') if doc else []
+    old = [b for b in old if not (b.get('type') == 'paragraph' and not b.get('content') and not b.get('children'))] if len(old) <= 1 else old
+    pages.update(pid, {'content': json.dumps(old + blocks)}); return (doc or {}).get('title') or ''
+
+
 def _apply(adds, st):
     """10.71/10.72: run the AI's @@ lines (Tracker, Finance, Docs). Deletes wait for "haan" / "save". → lines for the reply"""
     import tracker, fin, pages
@@ -321,17 +373,27 @@ def _apply(adds, st):
                         if pr.get('type') == 'status' and pr.get('options'): props[pr['id']] = pr['options'][0]['id']
                         if pr.get('type') == 'date': props[pr['id']] = datetime.now(PK).strftime('%Y-%m-%d')
                     row = pages.row_create(dbid, {'title': str(x.get('title') or '')[:200], 'props': props})
-                    if x.get('details'): pages.update(row['id'], {'content': json.dumps([_para(str(x['details'])[:4000])])})
-                pages.run(add_row)
-                out.append(f"✅ {x.get('page') or 'Curio Changes'}: {x.get('title')}")
+                    blocks = ([_para(str(x['details'])[:4000])] if x.get('details') else []) + ([_img_block(st)] if x.get('image') else [])
+                    if blocks: pages.update(row['id'], {'content': json.dumps(blocks)})
+                    return row['id']
+                rid = pages.run(add_row)
+                st.setdefault('recent_rows', []).append({'id': rid, 'title': str(x.get('title') or ''), 'page': x.get('page') or 'Curio Changes'}); del st['recent_rows'][:-10]
+                out.append(f"✅ {x.get('page') or 'Curio Changes'}: {x.get('title')}" + (' 🖼' if x.get('image') else ''))
+            elif k == 'row_add':
+                rid = str(x.get('id') or '')
+                def addr(x=x, rid=rid):
+                    blocks = ([_para(str(x['text'])[:4000])] if x.get('text') else []) + ([_img_block(st)] if x.get('image') else [])
+                    if not blocks: raise ValueError('kya add karna hai?')
+                    if not pages.get_doc(rid): raise ValueError('entry nahi mili')
+                    return _append(pages, rid, blocks)
+                out.append(f"✅ '{pages.run(addr) or 'entry'}' mein add kiya" + (' 🖼' if x.get('image') else ''))
             elif k == 'page_add':
                 pid = _find_page(x.get('page'))
                 if not pid: raise ValueError(f"page '{x.get('page')}' nahi mila")
                 def addp(x=x, pid=pid):
-                    doc = pages.get_doc(pid); blocks = json.loads(doc.get('content') or '[]')
-                    blocks.append(_para(str(x.get('text') or '')[:4000]))
-                    pages.update(pid, {'content': json.dumps(blocks)}); return doc.get('title')
-                out.append(f"✅ Page '{pages.run(addp)}' mein add kiya")
+                    blocks = ([_para(str(x['text'])[:4000])] if x.get('text') else []) + ([_img_block(st)] if x.get('image') else [])
+                    return _append(pages, pid, blocks)
+                out.append(f"✅ Page '{pages.run(addp)}' mein add kiya" + (' 🖼' if x.get('image') else ''))
             else: out.append(f'⚠ {k}: yeh kaam abhi nahi hota')
         except Exception as e: out.append(f'⚠ Nahi hua ({name}): {str(e)[:140]}')
     return out
@@ -496,7 +558,7 @@ def hook(raw, sig):
         _save(st)                                                            # kept before the slow AI part, so a retry is not answered twice
         try: _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'status': 'read', 'message_id': wid, 'typing_indicator': {'type': 'text'}}, timeout=10)
         except Exception: pass
-        try: reply = handle(None, st, m)
+        try: reply = handle(None, st, m, c)
         except Exception as e: reply = f'⚠ Curio ka AI abhi jawab nahi de saka: {str(e)[:200]}'
         try: cloud_send(c, frm, reply); done += 1; st['last_error'] = ''
         except WAError as e: st['last_error'] = f'send: {e}'

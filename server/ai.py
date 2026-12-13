@@ -399,6 +399,29 @@ def respond(messages, system='', model=None):
             raise
 
 
+def transcribe(data, mime='audio/ogg', name='voice.ogg'):
+    """10.73: a voice note → text, with the same ChatGPT sign-in (OpenAI's transcription)"""
+    import uuid as _u
+    last = None
+    for model in ('gpt-4o-mini-transcribe', 'whisper-1'):
+        b = '----curio' + _u.uuid4().hex
+        parts = [f'--{b}\r\nContent-Disposition: form-data; name="model"\r\n\r\n{model}\r\n'.encode(),
+                 f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + data + b'\r\n',
+                 f'--{b}--\r\n'.encode()]
+        for attempt in range(2):
+            req = urllib.request.Request(RESOURCE + '/audio/transcriptions', data=b''.join(parts), method='POST',
+                                         headers={'Authorization': 'Bearer ' + access_token(force=attempt == 1), 'Content-Type': f'multipart/form-data; boundary={b}', 'User-Agent': 'Curio-Web'})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r: return (json.loads(r.read() or b'{}').get('text') or '').strip()
+            except urllib.error.HTTPError as e:
+                try: j = json.loads(e.read() or b'{}')
+                except ValueError: j = {}
+                last = _err(j, e.code)
+                if e.code == 401 and attempt == 0: continue
+                break
+    raise last or AIError('transcribe', 'Could not turn the voice note into text.')
+
+
 # ───────────────────────── Ask AI ─────────────────────────
 SYSTEM = """You are Curio — a warm, smart assistant inside the user's own Curio app (their Pages notes, Finance book, Calendar and Tracker).
 When a "Tracker" section is given, answer questions about their tasks, check-ins, habits, sleep, goals and notes from it — with the exact numbers given.
@@ -541,6 +564,9 @@ TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Cur
 @@TX_DELETE {"id": 341}
 @@DOC_ROW {"page": "Curio Changes", "title": "short title", "details": "longer text"}   ← add an entry to a Docs database (by its page name)
 @@PAGE_ADD {"page": "Page name", "text": "..."}               ← add a paragraph at the end of a Docs page
+@@ROW_ADD {"id": "row id", "text": "...", "image": true}      ← add more text / the picture to an entry that ALREADY exists (ids under "Recent Docs entries")
+Pictures: when the user sends a picture or says "yeh screenshot / picture bhi add karo", put "image": true on the line (works on DOC_ROW, PAGE_ADD, ROW_ADD) — Curio attaches the last picture they sent.
+Never make a second entry for the same thing: to add to an entry made earlier, use @@ROW_ADD with its id.
 Rules:
 - Use ONLY ids from "CURIO DATA YOU CAN CHANGE". Match names loosely (Dhuhr = Zuhr = Dahur; "wadu" = wudu = wazu). If two could match, ask which one — no @@ line then.
 - NEVER say you did / are doing something without its @@ line. Curio runs the lines and adds ✅ / ⚠ itself, so say it short ("Kar diya:" + what), don't repeat details.
@@ -587,13 +613,19 @@ def ask(a):
         if c['fin_rules'].strip(): system += "\nTHE USER'S OWN RULES FOR RECORDING (always follow):\n" + c['fin_rules'].strip()
     hist = [{'role': m['role'], 'content': m['content'][:4000]} for m in msgs[-12:]]
     convo = hist + [{'role': 'user', 'content': text if not note else f'{text}\n\n---\n{note}'}]
+    if a.get('images'):                                   # 10.73: a picture from WhatsApp — ChatGPT looks at it too
+        convo[-1]['content'] = [{'type': 'input_text', 'text': convo[-1]['content']}] + [{'type': 'input_image', 'image_url': u} for u in a['images'][:2]]
     if a.get('tracker_write'):
         from datetime import datetime as _dt, timedelta as _td
         _now = _dt.now(); system += '\n' + TRACKER_WRITE.replace('{today}', _now.strftime('%Y-%m-%d (%A)')).replace('{tomorrow}', (_now + _td(days=1)).strftime('%Y-%m-%d')).replace('{yesterday}', (_now - _td(days=1)).strftime('%Y-%m-%d'))
     model_pick = a.get('model') or c['chatgpt_model']
     looked = []
     for _ in range(3):                                   # the AI may look records up (up to twice) before it answers
-        answer, usage, model = respond(convo, system, model_pick)
+        try: answer, usage, model = respond(convo, system, model_pick)
+        except AIError:
+            if not a.get('images') or not isinstance(convo[-1]['content'], list): raise
+            convo[-1]['content'] = convo[-1]['content'][0]['text'] + '\n(The user also sent a picture; it could not be shown to you.)'
+            answer, usage, model = respond(convo, system, model_pick)
         shown, acts, want = fin_ai.parse(answer) if card else (answer, [], None)
         if not want or len(looked) >= 2: break
         res = fin.run(lambda con: fin_ai.find(con, want)); looked.append(want)
