@@ -576,6 +576,8 @@ TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Cur
 @@TASK_DELETE {"id": 12}
 @@CHECK {"id": 5, "day": "YYYY-MM-DD", "state": "done"}        ← check-in / habit: state done | skip | clear
 @@NOTE {"title": "Logo idea", "content": "..."}               ← Tracker note
+@@QUIT_SLIP {"id": 3, "when": "YYYY-MM-DD HH:MM"}            ← Quit / NoFap: they slipped → the count starts again (when optional = now)
+@@QUIT_URGE {"id": 3}                                         ← Quit / NoFap: an urge they got through
 @@SLEEP {"day": "YYYY-MM-DD", "bed": "02:30", "wake": "07:40"}   ← a night of sleep; day = the date they WOKE UP (bed time is the night before)
 @@TX_EDIT {"id": 341, "title": "...", "amount": 150, "date": "YYYY-MM-DD", "category": "Office Lunch", "account": "Meezan Bank"}  ← change a Finance transaction: only what changes
 @@TX_DELETE {"id": 341}

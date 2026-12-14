@@ -103,6 +103,8 @@ HELP = """*Curio — WhatsApp* 🤖
 *Tasks:* "kal 5 baje client call" · "logo revise karna hai" (bina date = raw task)
 *Notes:* "note: brand idea — …" · "yaad rakhna …"
 *Paise:* "aaj 1200 lunch Meezan se" → list aayegi → *save* / *save 1 3* / *cancel*
+*NoFap:* "main fail ho gaya" → reset · "urge aayi thi, bach gaya"
+*Neend:* "2:30 soya, 7:40 utha"
 *Badlein:* "kal ka Dhuhr wudu done karo" · "Biryani wali entry ka title Office Lunch: Biryani karo" · "client call ko 6 baje karo" · "woh task delete karo"
 *Curio Changes:* "Curio change: editor mein columns chahiye" → Docs › Curio Changes mein entry (screenshot bhi bhej sakte hain)
 *Voice note:* bol kar bhejein — Curio sun kar likh leta hai
@@ -236,6 +238,8 @@ def _write_ctx(st=None):
             ts = [x for x in M.tasks(c) if (not x['day'] and not x['done_at']) or (x['day'] and lo <= x['day'] <= hi)]
             o.append('Tasks (#id day time title [state]): ' + '; '.join(
                 f"#{x['id']} {x['day'] or 'no-date'} {x['time'] or ''} {x['title']} [{'done' if x['done_at'] else 'open'}]" for x in ts[:80]))
+            qs = M.habits(c, 'quit')
+            if qs: o.append('Quit / NoFap (id: name — days clean): ' + '; '.join(f"{q['id']}: {q['name']} — {M.quit_stats(c, q)['days']} days" for q in qs))
             sl = M.sleep_nights(c, t - timedelta(days=8), t)
             o.append('Sleep (woke-up day: bed → wake, sleep id): ' + '; '.join(
                 f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} (id {r['id']})" for n, r in sorted(sl.items())))
@@ -354,6 +358,11 @@ def _apply(adds, st):
                 sid = tracker.run(fsl)
                 tracker.call('sleep_save', {'day': day, 'bed': x['bed'], 'wake': x['wake'], **({'id': sid} if sid else {})})
                 out.append(f"✅ Neend: {x['bed']} → {x['wake']} (utthe {day})")
+            elif k in ('quit_slip', 'quit_urge'):
+                qid = int(x['id']); when = str(x.get('when') or '')[:16].replace(' ', 'T') or None
+                tracker.call('quit_log', {'id': qid, 'kind': 'relapse' if k == 'quit_slip' else 'urge', 'note': 'WhatsApp', **({'when': when} if when else {})})
+                q = tracker.call('quit', {}); q = next((z for z in q if z['id'] == qid), {}) if isinstance(q, list) else {}
+                out.append(f"✅ {q.get('name', 'Quit')}: " + ('reset — count phir se shuru, history mehfooz' if k == 'quit_slip' else 'urge beaten 💪'))
             elif k == 'note':
                 tracker.call('notes_save', {'note': {'title': str(x.get('title') or '')[:200], 'content': str(x.get('content') or ''), 'tags': []}})
                 out.append('📝 Note: ' + str(x.get('title') or x.get('content') or '')[:80])
