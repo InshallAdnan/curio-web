@@ -385,17 +385,19 @@ def _stream(body, token, timeout=280):
     return text, final.get('usage') or {}, final.get('model') or body['model']
 
 
-def respond(messages, system='', model=None):
+def respond(messages, system='', model=None, effort=None):
     model = (model or '').strip() or cfg()['chatgpt_model'] or (models() or [{}])[0].get('slug')
     if not model: raise AIError('no_models', 'ChatGPT did not list any model for your plan.')
     body = {'model': model, 'input': [{'role': 'assistant' if m['role'] == 'assistant' else 'user', 'content': m['content']} for m in messages],
             'store': False, 'stream': True}
     if system.strip(): body['instructions'] = system.strip()
+    if effort: body['reasoning'] = {'effort': effort}          # 10.79: WhatsApp answers fast (less thinking)
     force = False
-    for attempt in range(2):
+    for attempt in range(3):
         try: return _stream(body, access_token(force=force))
         except AIError as e:
-            if e.status == 401 and attempt == 0: force = True; continue
+            if e.status == 401 and not force: force = True; continue
+            if e.status == 400 and 'reasoning' in body: body.pop('reasoning'); continue
             raise
 
 
@@ -663,11 +665,11 @@ def ask(a):
     model_pick = a.get('model') or c['chatgpt_model']
     looked = []
     for _ in range(3):                                   # the AI may look records up (up to twice) before it answers
-        try: answer, usage, model = respond(convo, system, model_pick)
+        try: answer, usage, model = respond(convo, system, model_pick, a.get('effort'))
         except AIError:
             if not a.get('images') or not isinstance(convo[-1]['content'], list): raise
             convo[-1]['content'] = convo[-1]['content'][0]['text'] + '\n(The user also sent a picture; it could not be shown to you.)'
-            answer, usage, model = respond(convo, system, model_pick)
+            answer, usage, model = respond(convo, system, model_pick, a.get('effort'))
         shown, acts, want = fin_ai.parse(answer) if card else (answer, [], None)
         if not want or len(looked) >= 2: break
         res = fin.run(lambda con: fin_ai.find(con, want)); looked.append(want)

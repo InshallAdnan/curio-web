@@ -240,8 +240,8 @@ def log_pull(a):
 
 def ai_ask(a):
     """10.63: the desktop's Ask AI uses the same brain as Curio Web for your own data (Finance, Tracker, Docs, Calendar)"""
-    import ai
-    return ai.ask({'id': a.get('id'), 'text': a.get('text') or '', 'extra': a.get('extra') or ''})
+    import ai                                     # 10.79: full access — it can also change things (tasks, check-ins, Docs, Finance…)
+    return ai.ask_web({'id': a.get('id'), 'text': a.get('text') or '', 'extra': a.get('extra') or ''})
 
 
 def ai_card(a):
@@ -271,11 +271,11 @@ def where():
     host = re.sub(r'^https?://', '', db.url) if turso else 'this computer (test mode)'
     out = {'app': {'name': 'Vercel', 'what': 'The app itself (screens, buttons, the server code)', 'where': os.environ.get('VERCEL_URL') or 'curio-web',
                    'region': os.environ.get('VERCEL_REGION') or 'bom1 (Mumbai)'},
-           'database': {'name': 'Turso', 'what': 'All your data: Tasks / Tracker, Docs, Finance, Calendar, Library list, phone reminders',
+           'database': {'name': 'Turso', 'what': 'All your data: Tasks / Tracker, Docs, Finance, Calendar, Library list, WhatsApp chat',
                         'where': host, 'parts': _revs()},
            'files': {'name': 'Cloudflare R2', 'what': 'Big files: pictures, videos, Notion files, collections sent online',
                      **{k: v for k, v in r2.status().items() if k in ('on', 'worker', 'worker_ok', 'r2_files', 'r2_bytes', 'db_files', 'db_bytes')}},
-           'clock': {'name': 'Cloudflare Worker (Cron)', 'what': 'Wakes Curio Web every minute for phone reminders'}}
+           'clock': {'name': 'Cloudflare Worker (Cron)', 'what': 'Wakes Curio Web every minute — Tracker reminders go to your WhatsApp'}}
     try:
         import push
         st = push.status(); out['clock'].update({'last_tick': st.get('last_tick'), 'ago': st.get('ago'), 'phones': st.get('phones'), 'kinds': st.get('kinds')})

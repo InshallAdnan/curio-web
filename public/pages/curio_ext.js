@@ -1059,7 +1059,7 @@
     const st = document.createElement('style');
     st.textContent = '.cx-crumb{display:flex;align-items:center;gap:4px;font-size:12.5px;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;min-width:0;flex:0 1 auto;margin-right:6px}' +
       '.cx-crumb a{color:inherit;text-decoration:none;padding:2px 4px;border-radius:4px;overflow:hidden;text-overflow:ellipsis;max-width:180px}.cx-crumb a:hover{background:hsl(var(--accent));color:hsl(var(--foreground))}' +
-      '.cx-crumb .sep{opacity:.5;flex:none} .cx-crumb > a:first-child{flex:none;overflow:visible}' +
+      '.cx-crumb .sep{opacity:.5;flex:none} .cx-crumb a.cx-back{flex:none;font-size:15px;padding:0 6px;margin-right:2px} .cx-crumb > a:first-child{flex:none;overflow:visible}' +
       (EMBED ? 'aside{display:none!important} aside + div{left:0!important;width:100%!important} .cx-side{display:none!important}' : '');
     document.head.append(st);
   })();
@@ -1098,12 +1098,21 @@
     el.style.padding = pad ? '12px 16px' : '';
     const sig = CRUMB.id + '|' + CRUMB.list.map(x => x.title).join('/');
     if (el.__sig === sig) return; el.__sig = sig;
-    const kids = [h('a', { href: EMBED ? 'javascript:void 0' : '#/documents' }, 'Docs')];
+    const kids = [h('a', { class: 'cx-back', href: 'javascript:void 0', title: 'Back', onclick: (e) => { e.preventDefault(); goBack(); } }, '←'),
+                  h('a', { href: EMBED ? 'javascript:void 0' : '#/documents' }, 'Docs')];
     for (const x of CRUMB.list) kids.push(h('span', { class: 'sep' }, '/'), x.id ? h('a', { href: '#/documents/' + x.id, title: x.title }, (x.icon ? x.icon + ' ' : '') + x.title) : h('span', {}, x.title));
     kids.push(h('span', { class: 'sep' }, '/'));
     el.replaceChildren(...kids);
   }
 
+  // 10.79: ← Back — the page you were on before (or the parent page, or the Docs list)
+  const SEEN = []; let BACKING = false;
+  function goBack() {
+    SEEN.pop(); const prev = SEEN.pop();
+    const parent = (CRUMB && CRUMB.list || []).filter(x => x.id && x.id !== docId()).pop();
+    const to = prev || (parent && parent.id);
+    BACKING = true; location.hash = to ? '#/documents/' + to : '#/documents';
+  }
   // ── wiring ──────────────────────────────────────────────────────────────────────────
   let lastDoc = null, lastEditor = null, pending = false;
   function tick() {
@@ -1111,6 +1120,7 @@
     const id = docId();
     if (id !== lastDoc) {
       lastDoc = id; META = null; showComments = false;
+      if (id && SEEN[SEEN.length - 1] !== id) { SEEN.push(id); if (SEEN.length > 50) SEEN.shift(); } BACKING = false;
       if (id) { ext('visit', id).then(loadSide).catch(() => {}); loadMeta(); loadCrumb(id).catch(() => {}); } else { renderToc(); renderLockBar(); renderHead(); }
     }
     hideSwitcher(); if (id) renderCrumb();

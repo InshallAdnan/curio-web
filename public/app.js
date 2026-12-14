@@ -81,8 +81,17 @@
     return view(k, (v) => { v.classList.add('frame'); v.append(h('iframe', { src, title: TITLE[k], allow: 'microphone' })); });
   }
 
+  // 10.79: a click on a menu item opens that part at its start (Tracker › Home, Docs › list), not where you left it
+  let RESET = null;
+  document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a.nav, .tab[data-k]'); if (a && a.dataset.k) { RESET = a.dataset.k; if (location.hash === '#/' + a.dataset.k) route(); } }, true);
+  const START = { tracker: '#home', pages: '#/documents', moodboard: '#moodboard', boards: '#boards' };
+  function toStart(k) {
+    const f = views[k] && views[k].querySelector('iframe'); if (!f || !START[k]) return;
+    try { if (f.contentWindow.location.hash !== START[k]) f.contentWindow.location.hash = START[k]; } catch (e) {}
+  }
   function route() {
     const k = (location.hash.match(/^#\/([\w-]+)/) || [])[1] || 'home';
+    if (RESET === k) { RESET = null; toStart(k); }
     let v;
     if (k === 'pages') v = frame('pages', '/pages/index.html?theme=' + theme() + '#/documents');
     else if (k === 'finance') v = frame('finance', '/finance/index.html?theme=' + theme());
@@ -142,7 +151,7 @@
     const [f, docs] = await Promise.all([fin('overview').catch(e => ({ err: e.message })), pagesList().catch(() => [])]);
     grid.replaceChildren();
     if (f.err) grid.append(h('div', { class: 'card' }, h('h3', {}, 'Finance'), h('p', {}, f.err)));
-    else if (f.empty) grid.append(h('div', { class: 'card' }, h('h3', {}, 'Finance'), h('p', {}, 'No accounts yet. Bring your desktop data in, or start fresh.'),
+    else if (f.empty) grid.append(h('div', { class: 'card' }, h('h3', {}, 'Finance'), h('p', {}, 'No accounts yet.'),
       h('div', { class: 'row', style: 'margin-top:14px' }, h('a', { class: 'btn primary', href: '#/settings' }, ic('upload'), 'Import from desktop'), h('a', { class: 'btn', href: '#/finance' }, 'Open Finance'))));
     else {
       const b = f.meta.base;
@@ -173,7 +182,7 @@
   // ── Settings + import ──
   function renderSettings(v) {
     v.replaceChildren(h('div', { class: 'page fade' }, h('h1', {}, 'Settings'), h('p', { class: 'sub' }, 'Curio on the web — your Pages and Finance, from any device.'),
-      h('div', { class: 'grid', style: 'grid-template-columns:1fr' }, aiCard(), waCard(), storageCard(), desktopCard(), importCard(), themeCard(), legalCard(), accountCard())));
+      h('div', { class: 'grid', style: 'grid-template-columns:1fr' }, aiCard(), waCard(), storageCard(), desktopCard(), themeCard(), legalCard(), accountCard())));
   }
   function legalCard() {
     const a = (href, t) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener' }, t);
@@ -203,7 +212,7 @@
         row('Files — ' + f.name, f.on ? !!f.worker_ok : false, f.what,
             [f.on ? `Worker: ${f.worker}` : 'Not switched on yet: put the Worker address below.', `On R2: ${f.r2_files ?? 0} files · ${mb(f.r2_bytes || 0)}  ·  Older small files in the database: ${f.db_files ?? 0} · ${mb(f.db_bytes || 0)}`]),
         h('div', { class: 'row', style: 'margin:8px 0 4px;gap:8px' }, url, save),
-        row('Clock — ' + c.name, c.ago != null && c.ago < 300, c.what, [`Last call: ${ago(c.ago)} · Phones getting reminders: ${c.phones ?? 0}${(c.kinds || []).length ? ' (' + c.kinds.join(', ') + ')' : ''}`]),
+        row('Clock — ' + c.name, c.ago != null && c.ago < 300, c.what, [`Last call: ${ago(c.ago)}`]),
         h('p', { class: 'faint', style: 'margin-top:10px' }, 'Google only checks it is you when you sign in. Backups: Finance › Settings › Download finance.db or CSV · Docs › ⋯ › Import & export. Your social media library stays on your PC; a collection you send online from the desktop shows in Moodboard here.'));
     }
     draw();
@@ -360,8 +369,6 @@
         h('div', { class: 'prov-t' }, h('b', {}, 'ChatGPT'), h('span', { class: 'muted' }, ready ? `Signed in${c.email ? ' as ' + c.email : ''} · uses your ChatGPT plan` : 'Sign in with ChatGPT — your Plus / Pro plan, no API key')),
         ready ? h('span', { class: 'pill ok' }, 'Active') : null);
       rowsP.append(gpt);
-      for (const [n, t] of [['Gemini', 'Free key from Google AI Studio'], ['Claude', 'Anthropic API key'], ['Ollama', 'Runs on your own PC (desktop app only)']])
-        rowsP.append(h('div', { class: 'prov dim' }, h('div', { class: 'prov-ic' }, ic('spark')), h('div', { class: 'prov-t' }, h('b', {}, n), h('span', { class: 'muted' }, t)), h('span', { class: 'soon' }, 'Soon')));
       const parts = [rowsP];
       if (ready) {
         const sel = h('select', { class: 'inp', onchange: async () => { await ai('set_cfg', { chatgpt_model: sel.value }); toast('Model saved'); } }, h('option', { value: '' }, 'Default (first on your plan)'));

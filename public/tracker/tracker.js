@@ -43,7 +43,7 @@
 
   // ── tabs ──
   // like the desktop 10.42+: Notes and Tasks right after Home; Quit is for anything (smoking, NoFap…)
-  const TABS = [['home', 'Home'], ['notes', 'Notes'], ['tasks', 'Tasks'], ['checkins', 'Check-ins'], ['habits', 'Habits'], ['nudges', 'Nudges'], ['inspo', 'Inspo'], ['sleep', 'Sleep'], ['quit', 'Quit'], ['phone', 'Setup']];
+  const TABS = [['home', 'Home'], ['notes', 'Notes'], ['tasks', 'Tasks'], ['checkins', 'Check-ins'], ['habits', 'Habits'], ['nudges', 'Nudges'], ['inspo', 'Inspo'], ['sleep', 'Sleep'], ['quit', 'Quit']];
   let cur = (location.hash.slice(1) || 'home');
   function nav() {
     const tb = document.querySelector('.tbar');                       // 10.69: “Tracker · Tuesday, 8 December” on top, like the desktop
@@ -62,8 +62,7 @@
     const d = await api('home'); const hr = new Date().getHours();
     if (d.empty) { p.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Your Tracker on the web is empty'),
       h('p', { class: 'muted' }, 'The web is where your Tracker lives from now on; the desktop app copies it with “Update from web”. Bring your desktop data here once — or start fresh.'),
-      h('div', { class: 'row', style: { flexWrap: 'wrap' } }, h('button', { class: 'btn primary', onclick: () => { cur = 'phone'; location.hash = 'phone'; nav(); draw(); } }, 'Copy my desktop Tracker here'),
-        h('button', { class: 'btn', onclick: () => taskForm({ day: iso(new Date()) }) }, '+ Task'), h('button', { class: 'btn', onclick: () => { cur = 'checkins'; location.hash = 'checkins'; nav(); draw(); } }, '+ Check-in item')))); return; }
+      h('div', { class: 'row', style: { flexWrap: 'wrap' } }, h('button', { class: 'btn', onclick: () => taskForm({ day: iso(new Date()) }) }, '+ Task'), h('button', { class: 'btn', onclick: () => { cur = 'checkins'; location.hash = 'checkins'; nav(); draw(); } }, '+ Check-in item')))); return; }
     const greet = hr < 5 ? 'LATE NIGHT' : hr < 12 ? 'GOOD MORNING' : hr < 17 ? 'GOOD AFTERNOON' : hr < 21 ? 'GOOD EVENING' : 'GOOD NIGHT';
     const left = d.total - d.done; const nxt = d.timeline.filter(x => x.state === 'upcoming' && x.time);
     const pct = d.total ? Math.round(100 * d.done / d.total) : 0;
@@ -527,18 +526,18 @@
     const q = inp(NT.q, 'Search notes…'); q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { NT.q = q.value.trim(); draw(); } });
     const chips = h('div', { class: 'tagbar' }, h('button', { class: 'tg' + (NT.tag ? '' : ' on'), onclick: () => { NT.tag = null; draw(); } }, 'All'),
       ...d.tags.map(t => h('button', { class: 'tg' + (NT.tag === t.name ? ' on' : ''), onclick: () => { if (NT.tag === t.name) tagMenu(t, d.palette); else { NT.tag = t.name; draw(); } },
-        oncontextmenu: (e) => { e.preventDefault(); tagMenu(t, d.palette); }, title: 'Tap again (or right-click) to rename, colour or delete' }, h('i', { style: { background: t.color } }), t.name)),
+        oncontextmenu: (e) => { e.preventDefault(); tagMenu(t, d.palette); }, title: 'Tap again (or right-click) to rename or delete' }, t.name)),
       h('button', { class: 'tg add', onclick: async () => { const n = prompt('New category (e.g. Business, Gym, Family):'); if (n && n.trim()) { await api('tag_add', { name: n }).catch(e => toast(e.message)); NT.tag = n.trim(); draw(); } } }, '+ Category'));
     // the first card: a new note
     let picked = NT.tag ? [NT.tag] : [];
     const ti = inp('', 'Title'), tx = h('textarea', { class: 'inp', rows: 3, placeholder: 'Something that hit you, an idea, a win…' });
     const catb = h('button', { class: 'btn sm soft' }); const showCat = () => { catb.textContent = picked.length ? '🏷 ' + picked.join(', ') : '🏷 Category ▾'; }; showCat();
-    catb.onclick = () => { const box = h('div', { class: 'chips' }, ...d.tags.map(t => { const b = h('button', { class: picked.includes(t.name) ? 'on' : '', style: { '--c': t.color }, onclick: () => { picked = picked.includes(t.name) ? picked.filter(z => z !== t.name) : [...picked, t.name]; b.classList.toggle('on'); showCat(); } }, t.name); return b; }));
+    catb.onclick = () => { const box = h('div', { class: 'chips' }, ...d.tags.map(t => { const b = h('button', { class: picked.includes(t.name) ? 'on' : '', onclick: () => { picked = picked.includes(t.name) ? picked.filter(z => z !== t.name) : [...picked, t.name]; b.classList.toggle('on'); showCat(); } }, t.name); return b; }));
       sheet('Category', box, []); };
     const comp = h('div', { class: 'sticky new' }, h('b', {}, 'New note'), ti, tx, h('div', { class: 'row' }, catb, h('div', { class: 'grow' }),
       h('button', { class: 'btn sm primary', onclick: async () => { if (!ti.value.trim() && !tx.value.trim()) return; try { await api('notes_save', { note: { title: ti.value, content: tx.value, tags: picked } }); draw(); } catch (e) { toast(e.message); } } }, 'Save')));
     const ago = (s) => { if (!s) return ''; const k = Math.floor((new Date() - new Date(s)) / 864e5); return k <= 0 ? 'today' : k === 1 ? 'yesterday' : k < 30 ? `${k} days ago` : dt(s); };
-    const tile = (n, mem) => h('div', { class: 'sticky', style: { background: colorOf(n) }, onclick: () => stickyForm(n, d) }, mem ? h('div', { class: 'mem' }, 'MEMORY OF THE DAY') : null,
+    const tile = (n, mem) => h('div', { class: 'sticky', onclick: () => stickyForm(n, d) }, mem ? h('div', { class: 'mem' }, 'MEMORY OF THE DAY') : null,
       n.title ? h('b', {}, n.title) : null, n.content ? h('div', { class: 'tx' }, n.content.length > 700 ? n.content.slice(0, 700) + '…' : n.content) : null,
       h('div', { class: 'foot' }, ...(n.tags || []).slice(0, 3).map(t => h('span', {}, t)), h('div', { class: 'grow' }), n.pinned ? '📌' : null, h('small', {}, ago(n.created))));
     const list = d.notes.filter(n => !(d.memory && n.id === d.memory.id && !NT.tag && !NT.q));
@@ -548,14 +547,14 @@
   };
   function stickyForm(n, d) {
     const t = inp(n.title, 'Title'), x = h('textarea', { class: 'inp', rows: 6 }, n.content || ''); let tags = (n.tags || []).slice(), color = n.color || '';
-    const tg = h('div', { class: 'chips' }, ...d.tags.map(c => { const b = h('button', { class: tags.includes(c.name) ? 'on' : '', style: { '--c': c.color }, onclick: () => { tags = tags.includes(c.name) ? tags.filter(z => z !== c.name) : [...tags, c.name]; b.classList.toggle('on'); } }, c.name); return b; }));
+    const tg = h('div', { class: 'chips' }, ...d.tags.map(c => { const b = h('button', { class: tags.includes(c.name) ? 'on' : '', onclick: () => { tags = tags.includes(c.name) ? tags.filter(z => z !== c.name) : [...tags, c.name]; b.classList.toggle('on'); } }, c.name); return b; }));
     const sw = h('div', { class: 'swatches' }, h('button', { class: color ? '' : 'on', title: 'Same as its category', style: { background: 'linear-gradient(135deg,#fff6b3,#dcecff)' }, onclick: (e) => { color = ''; mark(e); } }),
       ...d.palette.map(([nm, c]) => h('button', { class: color === c ? 'on' : '', title: nm, style: { background: c }, onclick: (e) => { color = c; mark(e); } })));
     function mark(e) { sw.querySelectorAll('button').forEach(z => z.classList.toggle('on', z === e.currentTarget)); }
     const pin = h('input', { type: 'checkbox', checked: !!n.pinned }), res = h('input', { type: 'checkbox', checked: n.resurface !== 0 });
     const when = inp((n.created || iso(new Date())).slice(0, 10), '', 'date');          // 10.53: the note's own date
     const created = () => (n.created && n.created.slice(0, 10) === when.value) ? n.created : (when.value ? when.value + 'T12:00:00' : undefined);
-    sheet('Note', h('div', {}, field('Title', t), field('Note', x), field('Date', when), field('Category', tg), field('Colour', sw),
+    sheet('Note', h('div', {}, field('Title', t), field('Note', x), field('Date', when), field('Category', tg),
       h('label', { class: 'item' }, pin, h('span', {}, 'Pin to the top')), h('label', { class: 'item' }, res, h('span', {}, 'Bring it back to me as a “Memory of the day”'))),
       [['Delete', 'danger', () => confirm('Delete this note for good?') ? act('notes_delete', { id: n.id }, 'Deleted') : false],
        ['Archive', 'soft', () => act('notes_archive', { id: n.id }, 'Archived')],
@@ -564,7 +563,7 @@
   function tagMenu(t, palette) {
     const nm = inp(t.name, 'Name'); let color = t.color;
     const sw = h('div', { class: 'swatches' }, ...palette.map(([n, c]) => h('button', { class: c === color ? 'on' : '', title: n, style: { background: c }, onclick: (e) => { color = c; sw.querySelectorAll('button').forEach(z => z.classList.toggle('on', z === e.currentTarget)); } })));
-    sheet(`Category “${t.name}”`, h('div', {}, field('Name', nm), field('Colour of its notes', sw)),
+    sheet(`Category “${t.name}”`, h('div', {}, field('Name', nm)),
       [['Delete', 'danger', () => confirm(`Delete “${t.name}”? Its notes stay — they just lose this label.`) ? act('tag_delete', { name: t.name }, 'Deleted').then(() => { NT.tag = null; }) : false],
        ['Save', 'primary', async () => { try { if (nm.value.trim() !== t.name) { await api('tag_rename', { old: t.name, new: nm.value }); NT.tag = nm.value.trim(); }
          await api('tag_color', { name: nm.value.trim() || t.name, color }); draw(); } catch (e) { toast(e.message); return false; } }]]);

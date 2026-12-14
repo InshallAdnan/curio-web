@@ -198,7 +198,7 @@ def handle(key, st, m, c=None):
             return ('Save ho gaya:\n' if sv else 'Theek hai, chhor diya:\n') + '\n'.join(out)
     if st.get('pending_del') and (sv or cn or re.match(r'^\s*(haan|han|ji|jee|yes|ok)\s*$', text, re.I)):
         return _do_deletes(st, not cn)
-    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': _write_ctx(st), **({'images': images} if images else {})})
+    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': _write_ctx(st), 'effort': 'low', **({'images': images} if images else {})})
     st['chat_id'] = r['id']; msg = r['msg']; acts = msg.get('actions') or []
     reply = (msg.get('content') or '').strip()
     done = _apply(msg.get('adds') or [], st)
