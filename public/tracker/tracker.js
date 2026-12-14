@@ -303,11 +303,25 @@
     }
     const lab = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
     p.replaceChildren(h('div', { class: 'card' }, h('h3', {}, `Every night ${t12(d.bed)} → ${t12(d.wake)}`, h('span', { class: 'sp' }), h('button', { class: 'btn sm', onclick: () => usualForm(d) }, 'Change usual times')),
-      h('div', { class: 'muted' }, d.auto ? 'Each night fills in by itself. If a night was different, tap it.' : 'Tap a night to log it.')),
+      h('div', { class: 'muted' }, d.auto ? 'Each night fills in by itself, on the day you woke up. If a night was different, tap that day.' : 'Tap the day you woke up to log that night.')),
       h('div', { class: 'card' }, h('div', { class: 'row', style: { marginBottom: '8px' } }, h('button', { class: 'btn sm', onclick: () => { SL.off--; draw(); } }, '‹'), h('b', { class: 'grow', style: { textAlign: 'center' } }, lab),
         h('button', { class: 'btn sm' + (SL.off ? ' primary' : ' soft'), onclick: () => { SL.off = 0; draw(); } }, 'This month'), h('button', { class: 'btn sm', disabled: SL.off >= 0, onclick: () => { SL.off++; draw(); } }, '›')),
         grid, h('div', { class: 'row faint', style: { marginTop: '10px' } }, h('span', { style: { color: 'var(--good)' } }, '● Good'), h('span', { style: { color: 'var(--poor)' } }, '● Poor'), h('span', { style: { color: 'var(--bad)' } }, '● Bad'))));
   };
+
+  // 10.77: a night is shown (and edited) on the morning you woke up
+  function sleepForm(day, r, d) {
+    const b = inp(r ? r.bed.slice(11, 16) : d.bed, '', 'time'), w = inp(r ? r.wake.slice(11, 16) : d.wake, '', 'time');
+    const btns = [['Save', 'primary', () => act('sleep_save', { day, bed: b.value, wake: w.value, id: r && r.id }, 'Saved')]];
+    if (r) btns.unshift(['Delete', 'danger', () => confirm('Delete this night?') ? act('sleep_delete', { id: r.id }, 'Deleted') : false]);
+    sheet(`Woke up ${dayLab(day)}`, h('div', {}, h('div', { class: 'grid2' }, field('Went to bed (night before)', b), field('Woke up', w)),
+      h('div', { class: 'faint', style: { marginTop: '6px' } }, 'A night is shown on the day you woke up.')), btns);
+  }
+  function usualForm(d) {
+    const b = inp(d.bed, '', 'time'), w = inp(d.wake, '', 'time'), g = inp(d.goal, '', 'number');
+    sheet('Usual sleep', h('div', {}, h('div', { class: 'grid2' }, field('In bed', b), field('Up', w)), field('A good night = minutes of sleep', g)),
+      [['Save', 'primary', () => act('sleep_usual', { bed: b.value, wake: w.value, goal: g.value }, 'Saved')]]);
+  }
 
   // ── Quit (anything: smoking, NoFap, sugar…) — one simple card each ──
   V.quit = async (p) => {
