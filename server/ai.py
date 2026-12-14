@@ -407,6 +407,7 @@ def transcribe(data, mime='audio/ogg', name='voice.ogg'):
     if gk:                                                # 10.74: Groq's free Whisper (the ChatGPT sign-in is not allowed to transcribe)
         b = '----curio' + _u.uuid4().hex
         body = b''.join([f'--{b}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n'.encode(),
+                         f'--{b}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\nYaar main 2:50 baje soya aur 7:40 par utha. Fajr, Zuhr, Asr, Maghrib, Isha ki namaz, wuzu. Curio Tracker mein task add karo, Finance, Meezan, Docs.\r\n'.encode(),
                          f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + data + b'\r\n',
                          f'--{b}--\r\n'.encode()])
         req = urllib.request.Request('https://api.groq.com/openai/v1/audio/transcriptions', data=body, method='POST',
@@ -575,6 +576,7 @@ TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Cur
 @@TASK_DELETE {"id": 12}
 @@CHECK {"id": 5, "day": "YYYY-MM-DD", "state": "done"}        ← check-in / habit: state done | skip | clear
 @@NOTE {"title": "Logo idea", "content": "..."}               ← Tracker note
+@@SLEEP {"day": "YYYY-MM-DD", "bed": "02:30", "wake": "07:40"}   ← a night of sleep; day = the date they WOKE UP (bed time is the night before)
 @@TX_EDIT {"id": 341, "title": "...", "amount": 150, "date": "YYYY-MM-DD", "category": "Office Lunch", "account": "Meezan Bank"}  ← change a Finance transaction: only what changes
 @@TX_DELETE {"id": 341}
 @@DOC_ROW {"page": "Curio Changes", "title": "short title", "details": "longer text"}   ← add an entry to a Docs database (by its page name)
@@ -583,6 +585,7 @@ TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Cur
 Pictures: when the user sends a picture or says "yeh screenshot / picture bhi add karo", put "image": true on the line (works on DOC_ROW, PAGE_ADD, ROW_ADD) — Curio attaches the last picture they sent.
 Never make a second entry for the same thing: to add to an entry made earlier, use @@ROW_ADD with its id.
 Rules:
+- Voice notes come as machine text — maybe Hindi/Urdu script, maybe wrong words; read them generously (\"250\" about sleep = 2:50, \"zohar\" = Dhuhr). Reply in Roman Urdu anyway.
 - Use ONLY ids from "CURIO DATA YOU CAN CHANGE". Match names loosely (Dhuhr = Zuhr = Dahur; "wadu" = wudu = wazu). If two could match, ask which one — no @@ line then.
 - NEVER say you did / are doing something without its @@ line. Curio runs the lines and adds ✅ / ⚠ itself, so say it short ("Kar diya:" + what), don't repeat details.
 - New money entries still use the Finance block above (not these lines). Deletes are asked to the user again by Curio before they happen.
@@ -591,6 +594,28 @@ Rules:
 - No @@ lines for questions or chit-chat. Never repeat an action that was already done earlier in this chat.
 WHATSAPP STYLE: plain short messages for a phone screen. No markdown headings, tables or [..](..) links; use *bold* and "- " lists only.
 Questions about money, tasks, notes or plans: answer from the Curio data given, exact numbers, at most ~8 lines. Pages are cited like [P1] — on WhatsApp write the page title instead."""
+
+def _pull_actions(text):
+    """10.77: every "@@NAME {json}" in the answer — on its own line or inside a sentence — out of the text, into actions"""
+    adds, out, i = [], [], 0
+    for m in re.finditer(r'@@([A-Z_]+)\s*\{', text):
+        if m.start() < i: continue
+        k, depth, j, q = m.end() - 1, 0, m.end() - 1, False
+        while j < len(text):
+            ch = text[j]
+            if ch == '"' and text[j - 1] != '\\': q = not q
+            elif not q and ch == '{': depth += 1
+            elif not q and ch == '}':
+                depth -= 1
+                if depth == 0: break
+            j += 1
+        try: adds.append({'kind': m.group(1).lower(), **json.loads(text[k:j + 1])})
+        except ValueError: continue
+        out.append(text[i:m.start()]); i = j + 1
+    out.append(text[i:])
+    clean = re.sub(r'[ \t]+\n', '\n', ''.join(out)); clean = re.sub(r'\n{3,}', '\n\n', clean).strip()
+    return clean, adds
+
 
 def ask(a):
     import fin, fin_ai
@@ -655,13 +680,7 @@ def ask(a):
                 except Exception as e: p['problem'] = str(e)
     adds = []
     if a.get('tracker_write'):                            # 10.71 (WhatsApp): "@@TASK {...}" / "@@NOTE {...}" lines → added by wa.py
-        keep = []
-        for ln in shown.split('\n'):
-            mt = re.match(r'\s*@@([A-Z_]+)\s*(\{.*\})\s*$', ln)
-            if not mt: keep.append(ln); continue
-            try: adds.append({'kind': mt.group(1).lower(), **json.loads(mt.group(2))})
-            except ValueError: pass
-        shown = '\n'.join(keep).strip()
+        shown, adds = _pull_actions(shown)
     if not shown.strip() and cards: shown = 'Recording this in Finance:'
     now = time.time()
     msgs = msgs + [{'role': 'user', 'content': text, 'ts': now},

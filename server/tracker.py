@@ -269,14 +269,16 @@ def sleep_view(c, a):
         m0 = t0.month - 1 + off; y = t0.year + m0 // 12; mm = m0 % 12 + 1; s = date(y, mm, 1); e = date(y, mm, _c.monthrange(y, mm)[1])
     elif mode == '30': e = t0 - timedelta(days=1) + timedelta(days=30 * off); s = e - timedelta(days=29)
     else: e = t0 - timedelta(days=1) + timedelta(weeks=off); s = e - timedelta(days=6)
-    n = M.sleep_nights(c, s, e)
-    return dict(start=s, end=e, nights={M.iso(k): _sleep_row(c, v) for k, v in n.items()}, goal=int(M.setting(c, 'sleep_goal') or 450),
+    if mode != 'month': s, e = s + timedelta(days=1), e + timedelta(days=1)
+    n = M.sleep_nights(c, s - timedelta(days=1), e - timedelta(days=1))           # 10.77: a night is shown on the day you WOKE UP
+    return dict(start=s, end=e, nights={M.iso(k + timedelta(days=1)): _sleep_row(c, v) for k, v in n.items()}, by='wake', goal=int(M.setting(c, 'sleep_goal') or 450),
                 bed=M.setting(c, 'sleep_usual_bed') or M.setting(c, 'bed_goal') or '23:00', wake=M.setting(c, 'sleep_usual_wake') or M.setting(c, 'wake_goal') or '07:00',
                 auto=M.setting(c, 'sleep_auto') == '1')
 
 
 def sleep_save(c, a):
-    night = _d(a['night']); bh, bm = map(int, a['bed'].split(':')); wh, wm = map(int, a['wake'].split(':'))
+    night = _d(a['night']) if a.get('night') else _d(a['day']) - timedelta(days=1)   # 10.77: 'day' = the morning you woke up
+    bh, bm = map(int, a['bed'].split(':')); wh, wm = map(int, a['wake'].split(':'))
     bed = datetime(night.year, night.month, night.day, bh, bm)
     if bh < 12: bed += timedelta(days=1)
     wake = datetime(bed.year, bed.month, bed.day, wh, wm)

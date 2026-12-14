@@ -177,6 +177,8 @@ def handle(key, st, m, c=None):
         if not text:
             if st.get('last_media') and time.time() - st['last_media']['ts'] < 60: text = '(Main ne ek picture bheji hai, bina text ke. Agar pichli baat se saaf hai ke kahan lagani hai to wahan "image": true ke saath add karo, warna mujh se poocho kahan add karun.)'
             else: return 'Yeh cheez abhi nahi samajhta — likh kar bhejein.'
+    q = st.get('sent_ids', {}).get(((m.get('context') or {}).get('id')))
+    if q and text: text = f'(Replying to your message: "{q[:200]}") {text}'
     if _NEW.match(text): st['chat_id'] = None; st['cards_msg'] = None; return 'Naya chat shuru ✨'
     if _HELP.match(text): return HELP
     sv, cn = _SAVE.match(text), _CANCEL.match(text)
@@ -234,6 +236,9 @@ def _write_ctx(st=None):
             ts = [x for x in M.tasks(c) if (not x['day'] and not x['done_at']) or (x['day'] and lo <= x['day'] <= hi)]
             o.append('Tasks (#id day time title [state]): ' + '; '.join(
                 f"#{x['id']} {x['day'] or 'no-date'} {x['time'] or ''} {x['title']} [{'done' if x['done_at'] else 'open'}]" for x in ts[:80]))
+            sl = M.sleep_nights(c, t - timedelta(days=8), t)
+            o.append('Sleep (woke-up day: bed → wake, sleep id): ' + '; '.join(
+                f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} (id {r['id']})" for n, r in sorted(sl.items())))
             return '\n'.join(o)
         out.append(tracker.run(tk))
     except Exception as e: out.append(f'(Tracker not readable: {e})')
@@ -339,6 +344,16 @@ def _apply(adds, st):
                 tracker.call('habit_log', {'id': hid, 'day': day or None, 'state': state})
                 h = tracker.call('habit', {'id': hid})
                 out.append(f"✅ Check-in: {h['name']} · {day or 'aaj'} → {state or 'khali'}")
+            elif k == 'sleep':
+                day = str(x.get('day') or '')[:10]
+                if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day): raise ValueError('kis din utthe?')
+                def fsl(c, day=day):
+                    from datetime import date as _date
+                    n = _date.fromisoformat(day) - timedelta(days=1); r = tracker.M.sleep_nights(c, n, n).get(n)
+                    return r['id'] if r else None
+                sid = tracker.run(fsl)
+                tracker.call('sleep_save', {'day': day, 'bed': x['bed'], 'wake': x['wake'], **({'id': sid} if sid else {})})
+                out.append(f"✅ Neend: {x['bed']} → {x['wake']} (utthe {day})")
             elif k == 'note':
                 tracker.call('notes_save', {'note': {'title': str(x.get('title') or '')[:200], 'content': str(x.get('content') or ''), 'tags': []}})
                 out.append('📝 Note: ' + str(x.get('title') or x.get('content') or '')[:80])
@@ -483,9 +498,13 @@ def _g(method, path, token, body=None, timeout=30):
         raise WAError(err.get('message') or f'Meta said {e.code}', e.code, err.get('code')) from None
 
 
-def cloud_send(c, to, text):
+def cloud_send(c, to, text, st=None):
     for i in range(0, max(1, len(text)), 3900):
-        _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'to': to, 'type': 'text', 'text': {'body': text[i:i + 3900]}})
+        r = _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'to': to, 'type': 'text', 'text': {'body': text[i:i + 3900]}})
+        if st is not None:                                   # 10.77: remember what we sent, so a reply to it ("done") knows what it is about
+            for mm in (r or {}).get('messages') or []:
+                st.setdefault('sent_ids', {})[mm.get('id')] = text[:300]
+            if len(st.get('sent_ids', {})) > 40: st['sent_ids'] = dict(list(st['sent_ids'].items())[-40:])
 
 
 def set_cloud(a):
@@ -560,7 +579,7 @@ def hook(raw, sig):
         except Exception: pass
         try: reply = handle(None, st, m, c)
         except Exception as e: reply = f'⚠ Curio ka AI abhi jawab nahi de saka: {str(e)[:200]}'
-        try: cloud_send(c, frm, reply); done += 1; st['last_error'] = ''
+        try: cloud_send(c, frm, reply, st); done += 1; st['last_error'] = ''
         except WAError as e: st['last_error'] = f'send: {e}'
         _save(st)
     return f'answered {done}'
@@ -572,7 +591,7 @@ def remind(items):
     if not c or not items or not st.get('owner') or time.time() - (st.get('last_in_ts') or 0) > 23.5 * 3600: return 0
     n = 0
     for t, b in items[:5]:
-        try: cloud_send(c, st['owner'], '⏰ ' + t + (f'\n{b}' if b else '')); n += 1
+        try: cloud_send(c, st['owner'], '⏰ ' + t + (f'\n{b}' if b else ''), st); n += 1; _save(st)
         except WAError as e: st['last_error'] = f'reminder: {e}'; _save(st); break
     return n
 
