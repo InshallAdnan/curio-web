@@ -108,7 +108,7 @@
     const title = S.mode === 'month' ? `${MONTHS[S.anchor.getMonth()]} ${S.anchor.getFullYear()}` : (a.getMonth() === b.getMonth() ? `${MONTHS[a.getMonth()]} ${a.getFullYear()}` : `${MONTHS[a.getMonth()].slice(0, 3)} – ${MONTHS[b.getMonth()].slice(0, 3)} ${b.getFullYear()}`);
     const viewName = { day: 'Day', week: 'Week', month: 'Month', days: S.days + ' days' }[S.mode];
     put(bar, 
-      ONLY ? (innerWidth < 900 ? h('button', { class: 'pill', onclick: () => $('#left').classList.add('open') }, 'Raw tasks') : null) : h('button', { class: 'ib', title: 'Show / hide calendars  ( [ )', onclick: () => togglePanel('left') }, ic('panelL')),
+      ONLY ? (innerWidth < 900 ? h('button', { class: 'pill', onclick: () => $('#left').classList.add('open') }, 'Notepad') : null) : h('button', { class: 'ib', title: 'Show / hide calendars  ( [ )', onclick: () => togglePanel('left') }, ic('panelL')),
       h('h1', {}, title), S.mode !== 'month' ? h('span', { class: 'wk' }, 'W' + isoWeek(a)) : null, h('div', { class: 'grow' }),
       h('button', { class: 'pill', onclick: (e) => menu(e.currentTarget, [['Day', 'D or 1', () => setMode('day')], ['Week', 'W or 0', () => setMode('week')], ['Month', 'M', () => setMode('month')], '-',
         ...[2, 3, 4, 5, 7].map(n => [`${n} days`, String(n), () => setMode('days', n)])]) }, viewName, ic('down')),
@@ -127,33 +127,41 @@
   // ?only=tasks: the left panel is your RAW TASKS — write them here without a date, then drag one onto the calendar when you want to do it
   function renderRaw() {
     const L = $('#left'); L.classList.remove('hide'); L.classList.add('raw');
-    const inp = h('input', { type: 'text', class: 'rawin', placeholder: '+ Write a raw task, Enter' });
+    const inp = h('input', { type: 'text', class: 'rawin', placeholder: '+ Likho aur Enter' });
     inp.addEventListener('keydown', async (k) => {
       if (k.key !== 'Enter' || !inp.value.trim()) return;
-      try { await trk('task_save', { task: { title: inp.value.trim(), day: null, time: null, minutes: 60, remind: -1 } }); inp.value = ''; toast('Added to raw tasks'); load(); } catch (x) { toast(x.message); }
+      try { await trk('task_save', { task: { title: inp.value.trim(), day: null, time: null, minutes: 60, remind: -1 } }); inp.value = ''; toast('Notepad mein add'); load(); } catch (x) { toast(x.message); }
     });
     const items = (S.raw || []).map(t => {
       const el = h('div', { class: 'rawit', title: 'Drag onto the calendar · tap to pick a day' }, h('span', { class: 'grip' }, '⠿'), h('span', { class: 'rt' }, t.title),
-        t.area ? h('small', { style: { color: t.color || 'var(--muted)' } }, t.area) : null);
+        t.area ? h('small', { style: { color: t.color || 'var(--muted)' } }, t.area) : null,
+        h('button', { class: 'fdel', title: 'Start a timer on this', onpointerdown: (e) => e.stopPropagation(), onclick: async (e) => { e.stopPropagation();
+          try { await trk('timer_act', { act: 'start', task: t.id, mode: 'up' }); toast('Timer started'); parent.postMessage('curio-timer', '*'); } catch (x) { toast(x.message); } } }, '▶'),
+        h('button', { class: 'fdel', title: 'Remove', onpointerdown: (e) => e.stopPropagation(), onclick: async (e) => { e.stopPropagation();
+          if (!confirm('Remove “' + t.title + '” from the notepad?')) return; try { await trk('task_delete', { id: t.id }); load(); } catch (x) { toast(x.message); } } }, '×'));
       rawDrag(el, t); return el;
     });
-    // Focus — the few things that matter now (same list as the desktop)
-    const fin = h('input', { type: 'text', class: 'rawin', placeholder: '+ Add a focus, Enter' });
+    // 10.83: Focus = what this week and this month are about (same list as the desktop)
+    S.fkind = S.fkind || 'week';
+    const fin = h('input', { type: 'text', class: 'rawin', placeholder: S.fkind === 'month' ? '+ A focus for this month, Enter' : '+ A focus for this week, Enter' });
     const focus = async (args) => { try { S.focus = (await trk('plan_focus', args)).focus || []; renderLeft(); } catch (x) { toast(x.message); } };
-    fin.addEventListener('keydown', (k) => { if (k.key === 'Enter' && fin.value.trim()) focus({ act: 'add', text: fin.value.trim() }); });
-    const frows = (S.focus || []).map(x => h('div', { class: 'focit' + (x.done ? ' done' : '') },
+    fin.addEventListener('keydown', (k) => { if (k.key === 'Enter' && fin.value.trim()) focus({ act: 'add', text: fin.value.trim(), kind: S.fkind }); });
+    const frow = (x) => h('div', { class: 'focit' + (x.done ? ' done' : '') },
       h('button', { class: 'fck', title: x.done ? 'Not done' : 'Done', onclick: () => focus({ act: 'toggle', id: x.id }) }, x.done ? '✓' : ''),
-      h('span', { class: 'rt' }, x.text), h('button', { class: 'fdel', title: 'Remove', onclick: () => focus({ act: 'delete', id: x.id }) }, '×')));
+      h('span', { class: 'rt' }, x.text),
+      h('button', { class: 'fdel', title: x.kind === 'month' ? 'Move to this week' : 'Move to this month', onclick: () => focus({ act: 'kind', id: x.id, kind: x.kind === 'month' ? 'week' : 'month' }) }, x.kind === 'month' ? '↑' : '↓'),
+      h('button', { class: 'fdel', title: 'Remove', onclick: () => focus({ act: 'delete', id: x.id }) }, '×'));
+    const fl = (S.focus || []).filter(x => (x.kind || 'week') === S.fkind);
+    const tabs = h('div', { class: 'ftabs' }, ...[['week', 'This week'], ['month', 'This month']].map(([k, t]) => h('button', { class: S.fkind === k ? 'on' : '', onclick: () => { S.fkind = k; renderLeft(); } },
+      t, h('span', {}, String((S.focus || []).filter(x => (x.kind || 'week') === k && !x.done).length)))));
     put(L, h('div', { class: 'rawbox' },
-        h('div', { class: 'rawhead' }, h('b', {}, 'Raw tasks'), (S.raw || []).length ? h('span', { class: 'cnt' }, String(S.raw.length)) : null, h('div', { class: 'grow' }),
+        h('div', { class: 'rawhead' }, h('b', {}, 'Notepad'), (S.raw || []).length ? h('span', { class: 'cnt' }, String(S.raw.length)) : null, h('div', { class: 'grow' }),
           innerWidth < 900 ? h('button', { class: 'ib', onclick: () => L.classList.remove('open') }, '✕') : null),
-        h('div', { class: 'short' }, 'Everything you have to do, no date yet. Write it, press Enter. When you want to do it, drag it onto the calendar (phone: tap it).'), inp,
-        items.length ? items : h('div', { class: 'short' }, 'Nothing waiting.')),
-      h('div', { class: 'rawbox' }, h('div', { class: 'rawhead' }, h('b', {}, 'Focus')),
-        h('div', { class: 'short' }, 'The few things that matter most right now. Tick them when done.'), fin,
-        frows.length ? frows : h('div', { class: 'short' }, 'Example: “Timelenders videos pehle”')),
-      h('div', { class: 'rawbox' }, h('div', { class: 'rawhead' }, h('b', {}, 'Where I left off'), h('span', { class: 'cnt' }, 'Under development')),
-        h('div', { class: 'short' }, 'Later: mark a special task to follow up on, and see here where you stopped and what to check next.')));
+        h('div', { class: 'short' }, 'Kuch yaad aaye to yahan likh do. Jab karna ho, calendar pe kheench do (phone: tap karo).'), inp,
+        items.length ? items : h('div', { class: 'short' }, 'Khali hai.')),
+      h('div', { class: 'rawbox' }, h('div', { class: 'rawhead' }, h('b', {}, 'Focus')), tabs,
+        h('div', { class: 'short' }, S.fkind === 'month' ? 'Is mahine ke 3–5 bade kaam.' : 'Is hafte ke 3–5 bade kaam.'), fin,
+        fl.length ? fl.map(frow) : h('div', { class: 'short' }, S.fkind === 'month' ? 'Jaise: “Portfolio website live karna”' : 'Jaise: “Timelenders videos pehle”')));
   }
   function rawDrag(el, t) {
     el.addEventListener('pointerdown', (ev) => {

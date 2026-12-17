@@ -374,7 +374,7 @@ OPS = {
 def tasks_days(c, a):
     """tasks of the days start..end (done ones stay), the ones with no date, and the boards with how many open tasks"""
     s, e = _d(a.get('start')), _d(a.get('end') or a.get('start')); area = int(a['area']) if a.get('area') else None
-    ar = {x['id']: x for x in M.areas(c, True)}; now = M.now()
+    ar = {x['id']: x for x in M.areas(c, True)}; now = M.now(); trk = M.tracked_map(c)
     def row(x):
         late = False
         if not x['done_at'] and x['day']:
@@ -383,7 +383,7 @@ def tasks_days(c, a):
             else: late = x['day'] < M.iso(M.today())
         b = ar.get(x['area_id']) or {}
         return dict(id=x['id'], title=x['title'], area_id=x['area_id'], area=b.get('name'), color=b.get('color'), day=x['day'], time=x['time'], minutes=x['minutes'],
-                    note=x['note'], why=x.get('why') or '', remind=x['remind'], done=bool(x['done_at']), done_at=x['done_at'], late=late)
+                    note=x['note'], why=x.get('why') or '', remind=x['remind'], done=bool(x['done_at']), done_at=x['done_at'], late=late, tracked=trk.get(x['id'], 0))
     allt = M.tasks(c)
     rows = [row(x) for x in allt if x['day'] and M.iso(s) <= x['day'] <= M.iso(e) and (area is None or x['area_id'] == area)]
     rows.sort(key=lambda r: (r['day'], r['time'] or '99'))
@@ -444,7 +444,26 @@ def _plan(c):
 
 def plan_view(c, a):
     d = _plan(c); open_ = [x for x in d['focus'] if not x.get('done')]; done = [x for x in d['focus'] if x.get('done')][-3:]
+    for x in d['focus']: x['kind'] = 'month' if x.get('kind') == 'month' else 'week'      # 10.83: two lists — this week / this month (old "later" → week)
     return {'focus': open_ + done}
+
+
+# 10.83: the task timer — Start / Stop, or Pomodoro (25 min work + 5 min break). Time goes on the task (focus_sessions).
+def timer_view(c, a=None):
+    f = M.focus_state(c)
+    if not f: return None
+    return dict(task_id=f.get('task_id'), title=f.get('title'), mode=f.get('mode') or 'up', planned=f.get('planned') or 25, elapsed=f['elapsed'], paused=bool(f.get('paused')),
+                before=f.get('done_before') or 0)
+
+
+def timer_act(c, a):
+    act = a.get('act')
+    if act == 'start':
+        mode = 'pomo' if a.get('mode') == 'pomo' else 'up'
+        M.focus_start(c, int(a['task']) if a.get('task') else None, title=a.get('title') or '', planned=25 if mode == 'pomo' else None, mode=mode)
+    elif act == 'pause': M.focus_pause(c)
+    elif act in ('stop', 'done'): M.focus_stop(c, act == 'done')
+    c.commit(); return timer_view(c)
 
 
 def plan_focus(c, a):
@@ -453,18 +472,19 @@ def plan_focus(c, a):
     if act == 'add':
         t = (a.get('text') or '').strip()
         if not t: raise ValueError('Write the focus first.')
-        d['focus'].append({'id': _u.uuid4().hex[:10], 'text': t[:200], 'board': a.get('board'), 'kind': 'week', 'ts': time.time(), 'done': False})
+        d['focus'].append({'id': _u.uuid4().hex[:10], 'text': t[:200], 'board': a.get('board'), 'kind': 'month' if a.get('kind') == 'month' else 'week', 'ts': time.time(), 'done': False})
     else:
         for x in d['focus']:
             if x['id'] == a.get('id'):
                 if act == 'toggle': x['done'] = not x.get('done')
                 elif act == 'delete': x['_del'] = True
+                elif act == 'kind': x['kind'] = 'month' if a.get('kind') == 'month' else 'week'
         d['focus'] = [x for x in d['focus'] if not x.get('_del')]
     M.set_setting(c, 'plan_data', json.dumps(d, ensure_ascii=False)); return plan_view(c, a)
 
 
 OPS2 = {
-    'tasks_days': tasks_days, 'plan': plan_view, 'plan_focus': plan_focus,
+    'tasks_days': tasks_days, 'plan': plan_view, 'plan_focus': plan_focus, 'timer': timer_view, 'timer_act': timer_act,
     'notes': notes_view, 'notes_save': notes_save,
     'notes_delete': lambda c, a: M.delete_note(c, int(a['id'])) or True,
     'notes_archive': lambda c, a: M.archive_note(c, int(a['id'])) or True,

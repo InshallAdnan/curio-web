@@ -166,7 +166,7 @@
       h('div', { class: 'row', style: 'margin-top:14px' }, h('a', { class: 'btn primary', href: '#/settings' }, ic('upload'), 'Import from desktop'), h('a', { class: 'btn', href: '#/finance' }, 'Open Finance'))));
     else {
       const b = f.meta.base;
-      grid.append(h('a', { class: 'card', href: '#/finance', style: 'text-decoration:none' }, h('h3', {}, 'Balance'), h('div', { class: 'big' }, money(f.net.accounts, b)),
+      grid.append(h('a', { class: 'card', href: '#/finance', style: 'text-decoration:none' }, h('h3', {}, 'Balance'), h('div', { class: 'big' }, f.meta.settings && f.meta.settings.hide_total === '0' ? money(f.net.accounts, b) : '••••••'),
         h('p', {}, `${f.meta.accounts.filter(a => !a.archived).length} accounts`)));
       grid.append(h('a', { class: 'card', href: '#/finance', style: 'text-decoration:none' }, h('h3', {}, 'This month'),
         h('div', { class: 'row', style: 'gap:22px;margin-top:6px' },
@@ -193,14 +193,17 @@
   // ── Settings + import ──
   function renderSettings(v) {
     v.replaceChildren(h('div', { class: 'page fade' }, h('h1', {}, 'Settings'), h('p', { class: 'sub' }, 'Curio on the web — your Pages and Finance, from any device.'),
-      h('div', { class: 'grid', style: 'grid-template-columns:1fr' }, aiCard(), waCard(), storageCard(), desktopCard(), themeCard(), legalCard(), accountCard())));
+      h('div', { class: 'grid', style: 'grid-template-columns:1fr' }, aiCard(), waCard(), themeCard(), desktopCard(), advanced(), accountCard())));
+      // 10.83: storage / database details and legal pages are rarely needed — folded under one "Advanced" line
+      function advanced() { const d = h('details', { class: 'card adv' }, h('summary', { style: 'cursor:pointer;font-weight:700' }, 'Advanced — where your data lives, legal pages')); let filled = false;
+        d.addEventListener('toggle', () => { if (d.open && !filled) { filled = true; d.append(storageCard(), legalCard()); } }); return d; }
   }
   function legalCard() {
     const a = (href, t) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener' }, t);
     return h('div', { class: 'card' }, h('h3', { style: 'margin:0' }, 'About & legal'),
       h('p', { style: 'margin-top:8px' }, 'Curio by Inshall is a personal app, not for sale. These pages are public (no sign-in) — Pinterest and Google read them when they check the app.'),
       h('div', { class: 'row', style: 'margin-top:10px;flex-wrap:wrap' }, a('/inshall/', 'About Curio'), a('/inshall/privacy-policy/', 'Privacy Policy'), a('/inshall/terms/', 'Terms of Use')),
-      h('p', { class: 'faint', style: 'margin-top:10px' }, 'Organize (YouTube playlists and Pinterest boards): under development — after API approval.'));
+      null);
   }
   function storageCard() {
     // 10.52: Where your data lives — every online place, live; the desktop app has the same panel (plus its own PC folders)

@@ -57,6 +57,34 @@
   }
   const V = {};
 
+  // ── 10.83: the task timer (Start / Stop, or Pomodoro 25 + 5) — a bar on top while it runs ──
+  const TM = { f: null, got: 0, phase: null };
+  const mmss = (s) => { s = Math.max(0, Math.round(s)); const hh = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (hh ? hh + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
+  const beep = () => { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.15, a.currentTime); o.start(); o.stop(a.currentTime + .35); } catch (e) {} };
+  async function timerLoad() { try { TM.f = await api('timer'); TM.got = Date.now(); } catch (e) { TM.f = null; } timerPaint(); }
+  async function timerAct(args, msg) { try { TM.f = await api('timer_act', args); TM.got = Date.now(); if (msg) toast(msg); timerPaint(); if (args.act !== 'pause') draw(); } catch (e) { toast(e.message); } }
+  function startTimer(task, title) {
+    sheet('Start timer', h('div', {}, h('b', {}, title), h('div', { class: 'faint', style: { marginTop: '6px' } }, 'Stopwatch: runs until you stop it. Pomodoro: 25 min work, then a 5 min break (a beep tells you), again and again. The time is saved on the task.')),
+      [['🍅 Pomodoro', '', () => timerAct({ act: 'start', task, title, mode: 'pomo' }, 'Pomodoro started')], ['▶ Stopwatch', 'primary', () => timerAct({ act: 'start', task, title, mode: 'up' }, 'Timer started')]]);
+  }
+  function timerPaint() {
+    let bar = $('#tmbar'); const f = TM.f;
+    if (!f) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = h('div', { class: 'tmbar', id: 'tmbar' }); document.querySelector('.tbar').append(bar); }
+    const el = f.elapsed + (f.paused ? 0 : (Date.now() - TM.got) / 1000);
+    let big, sub = '';
+    if (f.mode === 'pomo') { const cyc = el % 1800, work = cyc < 1500, ph = work ? 'work' : 'break';
+      if (TM.phase && TM.phase !== ph) { beep(); toast(work ? 'Break over — back to work 🍅' : 'Pomodoro done — 5 min break ☕'); }
+      TM.phase = ph; big = (work ? '🍅 ' : '☕ ') + mmss(work ? 1500 - cyc : 1800 - cyc); sub = (work ? 'work' : 'break') + ` · round ${Math.floor(el / 1800) + 1} · ${mmss(el)} total`; }
+    else { big = '⏱ ' + mmss(el); sub = f.before ? `before today ${Math.floor(f.before / 60)}h ${f.before % 60}m on this` : ''; }
+    bar.replaceChildren(h('div', { class: 'in row' }, h('div', { class: 't grow' }, h('b', {}, f.title), sub ? h('small', {}, sub) : null), h('div', { class: 'tmtime' + (f.paused ? ' paused' : '') }, big + (f.paused ? ' ⏸' : '')),
+      h('button', { class: 'btn sm', onclick: () => timerAct({ act: 'pause' }) }, f.paused ? 'Resume' : 'Pause'), h('button', { class: 'btn sm', onclick: () => timerAct({ act: 'stop' }, 'Stopped — time saved') }, 'Stop'),
+      f.task_id ? h('button', { class: 'btn sm primary', onclick: () => timerAct({ act: 'done' }, 'Done ✓ — time saved') }, 'Done') : null));
+  }
+  setInterval(timerPaint, 1000); setInterval(timerLoad, 30000);
+  window.addEventListener('message', (e) => { if (e.data === 'curio-timer') timerLoad(); });
+  const playBtn = (x) => h('button', { class: 'btn sm play', title: 'Start a timer on this', onclick: (e) => { e.stopPropagation(); startTimer(x.id, x.title); } }, '▶');
+
   // ── Home ──
   V.home = async (p) => {
     const d = await api('home'); const hr = new Date().getHours();
@@ -89,6 +117,7 @@
         const r = h('span', {}); if (x.at && x.state === 'upcoming') rels.push([r, x.at]); else if (x.state === 'late') r.append(h('span', { class: 'late' }, 'late'));
         box.append(h('div', { class: 'item' + (title === 'NEXT' && i === 0 ? ' hi' : '') }, h('div', { class: 'muted', style: { width: '62px', fontSize: '12.5px' } }, t12(x.time)),
           h('div', { class: 't' }, h('b', {}, x.title), h('small', { style: { color: x.color } }, x.tag)), r,
+          x.kind === 'task' ? playBtn({ id: x.ref, title: x.title }) : null,
           (x.kind === 'task' || x.kind === 'habit') ? h('button', { class: 'btn sm', onclick: () => x.kind === 'task' ? act('task_done', { id: x.ref }, 'Done') : act('habit_log', { id: x.ref, state: 'done' }, 'Done') }, 'Done') : null));
       });
     }
@@ -177,7 +206,8 @@
     }
     const row = (x, withDay) => h('div', { class: 'item' + (x.done ? ' done' : '') + (x.late ? ' lateit' : ''), onclick: () => taskForm(x) },
       chk(x.done, x.color, (on) => act('task_done', { id: x.id, on }, on ? 'Done ✓' : 'Opened again')),
-      h('div', { class: 't' }, h('b', {}, x.title), h('small', {}, [x.area, whenTxt(x, withDay)].filter(Boolean).join('  ·  '))));
+      h('div', { class: 't' }, h('b', {}, x.title), h('small', {}, [x.area, whenTxt(x, withDay), x.tracked ? `⏱ ${Math.floor(x.tracked / 60)}h ${x.tracked % 60}m` : ''].filter(Boolean).join('  ·  '))),
+      x.done ? null : playBtn(x));
     if (TK.view === 'table') {
       const rows = d.rows;
       els.push(h('div', { class: 'card tblc' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Status'), h('th', {}, 'Task'), h('th', {}, 'Board'), h('th', {}, 'Date'))),
@@ -633,6 +663,6 @@
   };
 
   addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k && k !== cur && TABS.some(t => t[0] === k)) { cur = k; nav(); draw(); } });
-  nav(); draw();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); });
+  nav(); draw(); timerLoad();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); timerLoad(); } });
 })();

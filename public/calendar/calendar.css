@@ -185,3 +185,7 @@ html.only.has-sel #right { display: block !important; position: fixed; left: 0; 
 .fdel { border: 0; background: transparent; color: var(--faint); cursor: pointer; font-size: 16px; visibility: hidden; } .focit:hover .fdel { visibility: visible; }
 @media (hover: none) { .fdel { visibility: visible; } }
 @media (min-width: 901px) { html.only .left.raw { order: 9; border-right: 0; border-left: 1px solid var(--line); } }
+/* 10.83: Notepad + Focus (this week / this month) */
+.rawit:hover .fdel { visibility: visible; } .rawit .fdel { font-size: 13px; padding: 0 2px; }
+.ftabs { display: flex; gap: 4px; margin: 6px 0 4px; } .ftabs button { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 6px; font-size: 12.5px; font-weight: 650; color: var(--muted); cursor: pointer; }
+.ftabs button.on { border-color: var(--accent); color: var(--ink); } .ftabs span { margin-left: 6px; color: var(--faint); font-weight: 600; }
