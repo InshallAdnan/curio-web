@@ -693,7 +693,7 @@ def ask(a):
                    {'role': 'assistant', 'content': shown, 'ts': time.time(), 'model': model, 'pages': [{'id': p['id'], 'title': p['title'], 'icon': p['icon']} for p in found],
                     'finance': bool(detail or looked), 'actions': cards, **({'adds': adds} if adds else {})}]
     cid = (cur or {}).get('id') or a.get('id') or uuid.uuid4().hex[:12]
-    title = (cur or {}).get('title') or re.sub(r'\s+', ' ', text)[:60]
+    title = (cur or {}).get('title') or a.get('title') or re.sub(r'\s+', ' ', re.sub(r'^\(Replying to[^)]*\)\s*', '', text))[:60]
     _save_chat(cid, title, (cur or {}).get('created') or now, msgs)
     return {'id': cid, 'title': title, 'msg': msgs[-1], 'index': len(msgs) - 1}
 

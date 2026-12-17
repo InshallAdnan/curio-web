@@ -46,7 +46,6 @@
     ['AI', [['ask', 'Ask AI', 'bot']]],
     ['Workspace', [['tracker', 'Tracker', 'check'], ['pages', 'Docs', 'page'], ['morrow', 'Morrow', 'morrow'], ['finance', 'Finance', 'wallet'], ['calendar', 'Calendar', 'cal']]],
     ['Library', [['moodboard', 'Moodboard', 'grid'], ['boards', 'My Boards', 'bookmark']]],
-    ['Platforms', [['organize', 'Organize', 'grid']]],
   ];
   const TABBAR = [['tracker', 'Tracker', 'check'], ['pages', 'Docs', 'page'], ['morrow', 'Morrow', 'morrow'], ['calendar', 'Calendar', 'cal'], ['more', 'More', 'more']];
   const TITLE = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([k, t]) => [k, t]))); TITLE.settings = 'Settings';
@@ -604,7 +603,7 @@
         h('div', { class: 'row', style: 'margin-top:6px;gap:8px' }, m.err ? null : speakButton(() => m.content || ''), m.model ? h('span', { class: 'faint' }, m.model) : null)));
     };
     const empty = () => h('div', { class: 'askempty' }, h('div', { class: 'soonbox', style: 'padding:40px 10px' }, h('div', { class: 'ic' }, ic('bot')), h('h1', {}, 'Ask AI'),
-      h('p', { class: 'sub', style: 'max-width:480px;margin:8px auto 18px' }, 'Chat with ChatGPT on your own plan. It knows your Finance book — ask about your money, or say “record 1200 lunch” and it adds it.'),
+      h('p', { class: 'sub', style: 'max-width:480px;margin:8px auto 18px' }, 'Chat with ChatGPT on your own plan. It knows your Finance, Tracker, Docs and Calendar — ask anything, or say “record 1200 lunch”, “kal 5 baje client call”, “Fajr done” and it does it. Same brain as WhatsApp.'),
       h('div', { class: 'row', style: 'justify-content:center' }, ['Is mahine maine kis cheez pe sab se zyada kharch kiya?', 'Meri pages me ideas ka summary do', 'Aaj lunch 1200 ka Meezan se kharch hua'].map(t =>
         h('button', { class: 'btn', onclick: () => { input.value = t; go(); } }, t)))));
     async function loadList() {

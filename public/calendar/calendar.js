@@ -286,7 +286,7 @@
       tg.append(col);
     });
     sc.append(tg);
-    requestAnimationFrame(() => { sc.scrollTop = S._scroll != null ? S._scroll : 7.5 * HOUR; });
+    requestAnimationFrame(() => { const nowH = new Date().getHours() + new Date().getMinutes() / 60; sc.scrollTop = S._scroll != null ? S._scroll : Math.max(0, (nowH - 2) * HOUR); });   // 10.81: opens at the current time
     sc.addEventListener('scroll', () => { S._scroll = sc.scrollTop; });
   }
   // Notion-Calendar-style layout for one day: a block that starts 30+ min inside a longer one sits on top of it, a little indented;

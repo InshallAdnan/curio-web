@@ -143,7 +143,7 @@ _CLAIM = re.compile(r'(kar diya|kar di\b|kar raha hoon|kar rahi hoon|kar dunga|m
 
 def _ask(st, now, text, ctx, images):
     """Ask AI for WhatsApp — fast; if ChatGPT's filter refuses (it sometimes flags Tracker words), once more without the extras"""
-    a = {'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': ctx, 'effort': 'low', **({'images': images} if images else {})}
+    a = {'id': _chat_id(st, now), 'title': 'WhatsApp · ' + now.strftime('%d %b'), 'text': text, 'tracker_write': True, 'write_ctx': ctx, 'effort': 'low', **({'images': images} if images else {})}
     try: return ai.ask(a)
     except Exception as e:
         if 'flagged' not in str(e).lower() and 'policy' not in str(e).lower(): raise

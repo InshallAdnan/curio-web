@@ -383,8 +383,8 @@
       h('div', { class: 't' }, h('b', {}, n.text), h('small', {}, (n.kind === 'timer' ? `every ${n.every} min · ${t12(n.start)}–${t12(n.end)}` : n.kind === 'drift' ? `by itself, when a distraction is on the PC screen ${n.every}+ min` : `once a day at ${t12(n.start)}`) + (n.brief ? ' · AI brief' : ''))));
     const phone = ns.filter(n => !pcOnly(n)), pc = ns.filter(pcOnly);
     p.replaceChildren(
-      h('div', { class: 'card' }, h('h3', {}, 'On your phone (and PC)', h('span', { class: 'sp' }), h('button', { class: 'btn sm primary', onclick: () => nudgeForm({ active_only: 0 }) }, '+ Nudge')),
-        h('div', { class: 'faint' }, 'These come as a notification on the phone at their time. Example: “Drink water” every 90 minutes, or “Pay rent” once a day at 10 AM.'),
+      h('div', { class: 'card' }, h('h3', {}, 'On WhatsApp (and PC)', h('span', { class: 'sp' }), h('button', { class: 'btn sm primary', onclick: () => nudgeForm({ active_only: 0 }) }, '+ Nudge')),
+        h('div', { class: 'faint' }, 'These come on your WhatsApp at their time. Example: “Drink water” every 90 minutes, or “Pay rent” once a day at 10 AM.'),
         ...(phone.length ? phone.map(row) : [h('div', { class: 'muted', style: { padding: '8px 0' } }, 'None yet — add one with + Nudge.')])),
       h('div', { class: 'card' }, h('h3', {}, 'On the PC only', h('span', { class: 'sp' }), h('button', { class: 'btn sm', onclick: () => nudgeForm({ active_only: 1 }) }, '+ PC nudge')),
         h('div', { class: 'faint' }, 'Screen things — look away, sit straight, and the one that comes by itself when a distraction is on screen. They pop up on the PC while you use it (Curio desktop open), never on the phone. You do not have to add these; they are already here.'),

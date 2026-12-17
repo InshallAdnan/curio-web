@@ -30,7 +30,8 @@ def _val(c):
     if t == 'null': return None
     if t == 'integer': return int(c['value'])
     if t == 'float': return float(c['value'])
-    if t == 'blob': return base64.b64decode(c.get('base64') or '')
+    if t == 'blob':                                   # Turso sends blobs without the '=' padding at the end
+        b = c.get('base64') or ''; return base64.b64decode(b + '=' * (-len(b) % 4))
     return c.get('value')
 
 
