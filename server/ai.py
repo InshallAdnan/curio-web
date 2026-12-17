@@ -408,7 +408,7 @@ def transcribe(data, mime='audio/ogg', name='voice.ogg'):
     gk = kv_get('groq_key', secret=True)
     if gk:                                                # 10.74: Groq's free Whisper (the ChatGPT sign-in is not allowed to transcribe)
         b = '----curio' + _u.uuid4().hex
-        body = b''.join([f'--{b}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n'.encode(),
+        body = b''.join([f'--{b}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3\r\n'.encode(),
                          f'--{b}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\nYaar main 2:50 baje soya aur 7:40 par utha. Fajr, Zuhr, Asr, Maghrib, Isha ki namaz, wuzu. Curio Tracker mein task add karo, Finance, Meezan, Docs.\r\n'.encode(),
                          f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + data + b'\r\n',
                          f'--{b}--\r\n'.encode()])
@@ -585,6 +585,8 @@ TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Cur
 @@TX_DELETE {"id": 341}
 @@DOC_ROW {"page": "Curio Changes", "title": "short title", "details": "longer text"}   ← add an entry to a Docs database (by its page name)
 @@PAGE_ADD {"page": "Page name", "text": "..."}               ← add a paragraph at the end of a Docs page
+@@PAGE_NEW {"title": "Lens stock", "text": "line 1\nline 2", "parent": "optional page name", "image": false}   ← a NEW Docs page
+@@LEND {"person": "Salman", "what": "lent", "amount": 150, "account": "Meezan Bank", "date": "YYYY-MM-DD", "note": "Biryani"}   ← Lend & Borrow (udhaar): what = lent | got_back | borrowed | paid_back; account optional (none = just a record). Use this — not an expense — when money is lent / borrowed / returned.
 @@ROW_ADD {"id": "row id", "text": "...", "image": true}      ← add more text / the picture to an entry that ALREADY exists (ids under "Recent Docs entries")
 Pictures: when the user sends a picture or says "yeh screenshot / picture bhi add karo", put "image": true on the line (works on DOC_ROW, PAGE_ADD, ROW_ADD) — Curio attaches the last picture they sent.
 Never make a second entry for the same thing: to add to an entry made earlier, use @@ROW_ADD with its id.

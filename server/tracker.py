@@ -510,11 +510,11 @@ def tick():
         try: M.ensure_recent_nights(c, at)                          # every night is written from your usual times, the morning after
         except Exception: pass
         for key, title, body, kind, ref in M.due_reminders(c, at, 15):
-            M.mark_sent(c, key); items.append((title, body, kind, '/#/tracker'))
+            M.mark_sent(c, key); items.append((title, body, kind, ref))
         for n in M.due_nudges(c, at, active=False):
             if n['kind'] != 'drift' and not n['active_only']:       # the phone gets only "phone too" nudges; screen ones stay on the PC
-                M.nudge_fired(c, n['id'], at); items.append((n['text'], '', 'nudge', '/#/tracker'))
+                M.nudge_fired(c, n['id'], at); items.append((n['text'], '', 'nudge', None))
         return len(items)
     run(go)
     return dict(due=len(items), sent=0, at=at.isoformat(timespec='seconds'),                 # 10.79: phone push off — reminders go to WhatsApp
-                items=[(t, b) for t, b, *_ in items])        # 10.71: also to WhatsApp (wa.remind)
+                items=[(t, b, k, r) for t, b, k, r in items], day=M.iso(at.date()))        # 10.71: also to WhatsApp (wa.remind); 10.80: kind + id so "done" knows what

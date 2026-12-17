@@ -98,6 +98,8 @@ def forget(a=None):
 # ───────────────────────── one message ─────────────────────────
 _SAVE = re.compile(r'^\s*(save|saved|ok save|haan|han|yes|save all|sab save)\b([\d ,]*)$', re.I)
 _CANCEL = re.compile(r'^\s*(cancel|no|nahi|nahin|mat karo|chhor do|chor do)\s*$', re.I)
+_DONE = re.compile(r'^\s*(done|dine|dn|don|ho gaya|hogaya|ho gya|kar liya|kr liya|kar li|kr li|parh li|padh li|parh liya|perh li|yes done|ok done|completed?|✅|✔️|👍)\s*[.!]*\s*$', re.I)
+_NOPE = re.compile(r'^\s*(no|nahi|nhi|nahin|nai|skip|nahi kiya|nhi kiya)\s*[.!]*\s*$', re.I)
 _HELP = re.compile(r'^\s*(help|madad|menu|\?|kya kar sakte ho\??|kya kya kar sakte ho\??)\s*$', re.I)
 HELP = """*Curio — WhatsApp* 🤖
 *Tasks:* "kal 5 baje client call" · "logo revise karna hai" (bina date = raw task)
@@ -134,6 +136,43 @@ def _chat_id(st, now):
     day = now.strftime('%Y-%m-%d')
     if st.get('chat_day') != day: st['chat_id'] = None; st['chat_day'] = day     # a new Ask AI chat every day
     return st.get('chat_id')
+
+
+_CLAIM = re.compile(r'(kar diya|kar di\b|kar raha hoon|kar rahi hoon|kar dunga|mark kar|add kar|update kar|record kar|reset kar|save kar diya|delete kar|done mark|marked|added|updated|recorded)', re.I)
+
+
+def _ask(st, now, text, ctx, images):
+    """Ask AI for WhatsApp — fast; if ChatGPT's filter refuses (it sometimes flags Tracker words), once more without the extras"""
+    a = {'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': ctx, 'effort': 'low', **({'images': images} if images else {})}
+    try: return ai.ask(a)
+    except Exception as e:
+        if 'flagged' not in str(e).lower() and 'policy' not in str(e).lower(): raise
+        safe = '\n'.join(l for l in ctx.split('\n') if not l.startswith('Quit'))
+        return ai.ask({**a, 'write_ctx': safe, 'effort': None, 'images': None})
+
+
+def _reminder_answer(st, text, ctx_id):
+    """10.80: "done" / "no" right after a check-in or task reminder → that exact one, no AI guessing"""
+    lines = [l for l in re.split(r'[\n]+', text) if l.strip()]
+    if not lines: return None
+    yes = all(_DONE.match(l) for l in lines); no = all(_NOPE.match(l) for l in lines)
+    if not (yes or no): return None
+    r = st.get('sent_meta', {}).get(ctx_id) if ctx_id else None
+    if not r:
+        if st.get('last_event') != 'reminder': return None                       # the last thing was a chat, not a reminder → let the AI read it
+        open_ = [x for x in st.get('reminders', []) if not x.get('answered') and time.time() - x['ts'] < 5 * 3600]
+        if not open_: return None
+        r = open_[-1]
+    import tracker
+    r['answered'] = True; st['last_event'] = 'chat'
+    for x in st.get('reminders', []):
+        if x.get('id') == r['id'] and x.get('day') == r['day']: x['answered'] = True
+    if no: return f"Theek hai — *{r['title']}* aaj khali chhor diya."
+    try:
+        if r['kind'] == 'habit': tracker.call('habit_log', {'id': int(r['id']), 'day': r['day'], 'state': 'done'})
+        else: tracker.call('task_done', {'id': int(r['id']), 'on': True})
+        return f"✅ {r['title']} · {r['day']} → done"
+    except Exception as e: return f"⚠ {r['title']} mark nahi hua: {str(e)[:140]}"
 
 
 def _pending(st):
@@ -179,10 +218,14 @@ def handle(key, st, m, c=None):
         if not text:
             if st.get('last_media') and time.time() - st['last_media']['ts'] < 60: text = '(Main ne ek picture bheji hai, bina text ke. Agar pichli baat se saaf hai ke kahan lagani hai to wahan "image": true ke saath add karo, warna mujh se poocho kahan add karun.)'
             else: return 'Yeh cheez abhi nahi samajhta — likh kar bhejein.'
-    q = st.get('sent_ids', {}).get(((m.get('context') or {}).get('id')))
-    if q and text: text = f'(Replying to your message: "{q[:200]}") {text}'
+    ctx_id = (m.get('context') or {}).get('id')
+    if t == 'text' and not _pending(st)[1]:
+        quick = _reminder_answer(st, text, ctx_id)
+        if quick: return quick
+    q = st.get('sent_ids', {}).get(ctx_id)
     if _NEW.match(text): st['chat_id'] = None; st['cards_msg'] = None; return 'Naya chat shuru ✨'
     if _HELP.match(text): return HELP
+    if q and text: text = f'(Replying to your message: "{q[:200]}") {text}'
     sv, cn = _SAVE.match(text), _CANCEL.match(text)
     if sv or cn:
         c, pend = _pending(st)
@@ -198,9 +241,20 @@ def handle(key, st, m, c=None):
             return ('Save ho gaya:\n' if sv else 'Theek hai, chhor diya:\n') + '\n'.join(out)
     if st.get('pending_del') and (sv or cn or re.match(r'^\s*(haan|han|ji|jee|yes|ok)\s*$', text, re.I)):
         return _do_deletes(st, not cn)
-    r = ai.ask({'id': _chat_id(st, now), 'text': text, 'tracker_write': True, 'write_ctx': _write_ctx(st), 'effort': 'low', **({'images': images} if images else {})})
+    ctx = _write_ctx(st)
+    r = _ask(st, now, text, ctx, images)
     st['chat_id'] = r['id']; msg = r['msg']; acts = msg.get('actions') or []
     reply = (msg.get('content') or '').strip()
+    if not msg.get('adds') and not acts and _CLAIM.search(reply) and not reply.rstrip().endswith('?'):
+        try:                                                  # 10.80: it said "kar diya" but sent no action → ask once more for the lines
+            r2 = _ask(st, now, '(Curio: you said you did / are doing something but gave no @@ line, so NOTHING happened. Now give only the @@ lines '
+                                'for what the user asked — or say in one line why it cannot be done.)', ctx, [])
+            m2 = r2['msg']
+            if m2.get('adds') or m2.get('actions'):
+                msg = {**m2, 'content': reply}; acts = m2.get('actions') or []; r = r2
+            else: reply = (m2.get('content') or reply).strip()
+        except Exception: pass
+    st['last_event'] = 'chat'
     done = _apply(msg.get('adds') or [], st)
     if done: reply = (reply + '\n\n' if reply else '') + '\n'.join(done)
     if heard: reply = f'🎤 _{heard[:300]}_\n\n' + reply
@@ -225,6 +279,9 @@ def _write_ctx(st=None):
             rec += [{'id': r['id'], 'title': r['title'], 'page': 'Curio Changes'} for r in rows if r['id'] not in {x['id'] for x in rec}]
         if rec: out.append('Recent Docs entries (row id: page › title): ' + '; '.join(f"{r['id']}: {r['page']} › {r['title']}" for r in rec[-14:]))
     except Exception: pass
+    rem = [x for x in (st or {}).get('reminders', []) if time.time() - x['ts'] < 6 * 3600]
+    if rem: out.append('Reminders Curio sent on WhatsApp lately (newest last; a short "done"/"yes" usually means the newest one): ' +
+                       '; '.join(f"{x['title']} ({x['kind']} id {x['id']}, {datetime.fromtimestamp(x['ts'], PK):%H:%M}{', answered' if x.get('answered') else ''})" for x in rem[-6:]))
     m = (st or {}).get('last_media')
     if m and time.time() - m['ts'] < 7200: out.append(f"Last picture/file the user sent: {m['name']} ({int((time.time() - m['ts']) / 60)} min ago) — attach it with \"image\": true")
     try:
@@ -252,7 +309,12 @@ def _write_ctx(st=None):
             rows = ledger.list_transactions(con, limit=30)
             o = ['Recent Finance transactions (#id date amount title | category | account): ' + '; '.join(
                 f"#{r['id']} {r['date']} {'+' if r['kind'] == 'income' else '-'}{r['amount']:g} {r['currency']} {r['title'] or ''} | {r['category_name'] or '-'} | {r['account_name']}" for r in rows)]
-            o.append('Accounts: ' + ', '.join(a['name'] for a in ledger.accounts(con, True)))
+            o.append('Accounts: ' + ', '.join(a['name'] for a in ledger.accounts(con, True) if a.get('kind') != 'person'))
+            try:
+                from finance import udhaar as UD
+                pp = UD.people(con)
+                if pp: o.append('Lend & Borrow (person: balance; + they owe you): ' + '; '.join(f"{p['name']}: {p['balance'] / 100:g}" for p in pp[:30]))
+            except Exception: pass
             o.append('Categories: ' + ', '.join(f"{c['name']} ({c['kind']})" for c in ledger.categories(con)))
             return '\n'.join(o)
         out.append(fin.run(fx))
@@ -351,6 +413,8 @@ def _apply(adds, st):
             elif k == 'sleep':
                 day = str(x.get('day') or '')[:10]
                 if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day): raise ValueError('kis din utthe?')
+                if not all(re.fullmatch(r'\d{1,2}:\d{2}', str(x.get(f) or '')) for f in ('bed', 'wake')): raise ValueError('sone aur uthne ke dono time chahiye (jaise 02:30 aur 07:40)')
+                x['bed'], x['wake'] = (str(x[f]).zfill(5) for f in ('bed', 'wake'))
                 def fsl(c, day=day):
                     from datetime import date as _date
                     n = _date.fromisoformat(day) - timedelta(days=1); r = tracker.M.sleep_nights(c, n, n).get(n)
@@ -363,6 +427,28 @@ def _apply(adds, st):
                 tracker.call('quit_log', {'id': qid, 'kind': 'relapse' if k == 'quit_slip' else 'urge', 'note': 'WhatsApp', **({'when': when} if when else {})})
                 q = tracker.call('quit', {}); q = next((z for z in q if z['id'] == qid), {}) if isinstance(q, list) else {}
                 out.append(f"✅ {q.get('name', 'Quit')}: " + ('reset — count phir se shuru, history mehfooz' if k == 'quit_slip' else 'urge beaten 💪'))
+            elif k == 'lend':
+                def ld(con, x=x):
+                    from finance import ledger
+                    acc = None
+                    if x.get('account'):
+                        m = [a for a in ledger.accounts(con, True) if str(x['account']).lower() in a['name'].lower() and a.get('kind') != 'person']
+                        if not m: raise ValueError(f"account '{x['account']}' nahi mila")
+                        acc = m[0]['id']
+                    return acc
+                acc = fin.run(ld)
+                what = {'lend': 'lent', 'lent': 'lent', 'got_back': 'got_back', 'borrow': 'borrowed', 'borrowed': 'borrowed', 'paid_back': 'paid_back'}.get(str(x.get('what') or 'lent'), 'lent')
+                fin.call('udhaar_add', {'person': x['person'], 'what': what, 'amount': x['amount'], 'account': acc, 'date': x.get('date'), 'note': x.get('note') or ''})
+                out.append(f"✅ Lend & Borrow: {x['person']} · {what.replace('_', ' ')} · {float(x['amount']):g}" + (f" · {x['account']}" if acc else ''))
+            elif k == 'page_new':
+                parent = _find_page(x.get('parent')) if x.get('parent') else None
+                def mkp(x=x, parent=parent):
+                    d = pages.create(parent, str(x.get('title') or 'Untitled')[:200])
+                    blocks = [_para(l) for l in str(x.get('text') or '').split('\n') if l.strip()] + ([_img_block(st)] if x.get('image') else [])
+                    if blocks: pages.update(d['id'] if isinstance(d, dict) else d, {'content': json.dumps(blocks)})
+                    return d['id'] if isinstance(d, dict) else d
+                pid = pages.run(mkp)
+                out.append(f"✅ Naya Docs page: {x.get('title')}" + (f" (andar: {x.get('parent')})" if parent else ''))
             elif k == 'note':
                 tracker.call('notes_save', {'note': {'title': str(x.get('title') or '')[:200], 'content': str(x.get('content') or ''), 'tags': []}})
                 out.append('📝 Note: ' + str(x.get('title') or x.get('content') or '')[:80])
@@ -575,32 +661,92 @@ def hook(raw, sig):
             v = ch.get('value') or {}
             if ch.get('field') == 'messages': msgs += [m for m in (v.get('messages') or []) if isinstance(m, dict)]
     if not msgs: return 'nothing'
-    st = _st(); seen = st.setdefault('seen', []); done = 0
+    st = _st(); seen = st.setdefault('seen', []); fresh = []
     for m in msgs:
         wid, frm = m.get('id'), str(m.get('from') or '')
         if not frm or wid in seen: continue
         if st.get('owner') and frm != st['owner']: continue                 # only you: the first number that writes after Connect
         if time.time() - float(m.get('timestamp') or time.time()) > 3600: seen.append(wid); continue   # old (Meta retrying) — skip
-        st['owner'] = frm; seen.append(wid); del seen[:-60]
+        st['owner'] = frm; seen.append(wid); del seen[:-60]; fresh.append(m)
         st['to'] = frm; st['last_in'] = datetime.now(PK).isoformat(timespec='seconds'); st['last_in_ts'] = time.time()
-        _save(st)                                                            # kept before the slow AI part, so a retry is not answered twice
-        try: _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'status': 'read', 'message_id': wid, 'typing_indicator': {'type': 'text'}}, timeout=10)
+    if not fresh: return 'nothing new'
+    _save(st)                                                                # kept before the slow AI part, so a retry is not answered twice
+    for m in fresh:                                                          # 10.80: one queue — messages are answered one after another, never twice at once
+        ai.kv_set('wa_q:%013.3f:%s' % (float(m.get('timestamp') or time.time()), m.get('id')), m)
+        try: _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'status': 'read', 'message_id': m.get('id'), 'typing_indicator': {'type': 'text'}}, timeout=10)
         except Exception: pass
-        try: reply = handle(None, st, m, c)
-        except Exception as e: reply = f'⚠ Curio ka AI abhi jawab nahi de saka: {str(e)[:200]}'
-        try: cloud_send(c, frm, reply, st); done += 1; st['last_error'] = ''
-        except WAError as e: st['last_error'] = f'send: {e}'
-        _save(st)
+    done = 0
+    for _ in range(3):
+        tok = _lock()
+        if not tok: return 'queued'
+        try:
+            time.sleep(2.5)                                                  # a second message right behind ("Record karo") joins this one
+            while True:
+                q = _queue()
+                if not q: break
+                done += _answer(c, q)
+        finally: _unlock(tok)
+        if not _queue(): break
     return f'answered {done}'
 
 
+def _lock():
+    """a short lock in the database (one answerer at a time); stale after 4 minutes"""
+    import secrets as _s
+    tok = _s.token_hex(6); now = time.time()
+    ai._db([("INSERT INTO ai_store (k, v, updated) VALUES ('wa_lock', ?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated=excluded.updated "
+             "WHERE ai_store.updated < ?", (json.dumps(tok), now, now - 240))])
+    return tok if ai.kv_get('wa_lock') == tok else None
+
+
+def _unlock(tok):
+    if ai.kv_get('wa_lock') == tok: ai.kv_set('wa_lock', None)
+
+
+def _queue():
+    rows = ai._db([("SELECT k, v FROM ai_store WHERE k LIKE 'wa_q:%' ORDER BY k", ())])[0].rows
+    return [(r[0], json.loads(r[1])) for r in rows]
+
+
+def _answer(c, q):
+    """answer the waiting messages: text messages sent close together are read as one"""
+    st = _st(); groups = []
+    for k, m in q:
+        if groups and m.get('type') == 'text' and groups[-1][-1][1].get('type') == 'text' and not (m.get('context') or {}).get('id') \
+                and float(m.get('timestamp') or 0) - float(groups[-1][-1][1].get('timestamp') or 0) <= 20:
+            groups[-1].append((k, m))
+        else: groups.append([(k, m)])
+    n = 0
+    for g in groups:
+        for k, _m in g: ai.kv_set(k, None)
+        m = dict(g[0][1])
+        if len(g) > 1: m['text'] = {'body': '\n'.join(((x.get('text') or {}).get('body') or '') for _, x in g)}
+        try: reply = handle(None, st, m, c)
+        except Exception as e: reply = f'⚠ Curio ka AI abhi jawab nahi de saka: {str(e)[:200]}'
+        try: cloud_send(c, st['owner'], reply, st); n += 1; st['last_error'] = ''
+        except WAError as e: st['last_error'] = f'send: {e}'
+        _save(st)
+    return n
+
+
 def remind(items):
-    """Tracker reminders → also WhatsApp, while it is free (within 24 h of your last message there)"""
+    """Tracker reminders → also WhatsApp, while it is free (within 24 h of your last message there).
+    10.80: each one is remembered (what / which id), so a plain "done" afterwards marks exactly that one."""
     c = _cloud(); st = _st()
     if not c or not items or not st.get('owner') or time.time() - (st.get('last_in_ts') or 0) > 23.5 * 3600: return 0
-    n = 0
-    for t, b in items[:5]:
-        try: cloud_send(c, st['owner'], '⏰ ' + t + (f'\n{b}' if b else ''), st); n += 1; _save(st)
+    n = 0; day = datetime.now(PK).strftime('%Y-%m-%d')
+    for it in items[:5]:
+        t, b, kind, ref = (list(it) + [None, None])[:4]
+        try:
+            before = set(st.get('sent_ids', {}))
+            cloud_send(c, st['owner'], '⏰ ' + t + (f'\n{b}' if b else ''), st); n += 1
+            if kind in ('habit', 'task') and ref:
+                meta = {'kind': kind, 'id': ref, 'title': t, 'day': day, 'ts': time.time()}
+                st.setdefault('reminders', []).append(meta); del st['reminders'][:-12]
+                for wid in set(st.get('sent_ids', {})) - before: st.setdefault('sent_meta', {})[wid] = meta
+                if len(st.get('sent_meta', {})) > 30: st['sent_meta'] = dict(list(st['sent_meta'].items())[-30:])
+            st['last_event'] = 'reminder' if kind in ('habit', 'task') and ref else st.get('last_event')
+            _save(st)
         except WAError as e: st['last_error'] = f'reminder: {e}'; _save(st); break
     return n
 
