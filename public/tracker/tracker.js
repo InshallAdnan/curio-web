@@ -64,7 +64,10 @@
       h('p', { class: 'muted' }, 'The web is where your Tracker lives from now on; the desktop app copies it with “Update from web”. Bring your desktop data here once — or start fresh.'),
       h('div', { class: 'row', style: { flexWrap: 'wrap' } }, h('button', { class: 'btn', onclick: () => taskForm({ day: iso(new Date()) }) }, '+ Task'), h('button', { class: 'btn', onclick: () => { cur = 'checkins'; location.hash = 'checkins'; nav(); draw(); } }, '+ Check-in item')))); return; }
     const greet = hr < 5 ? 'LATE NIGHT' : hr < 12 ? 'GOOD MORNING' : hr < 17 ? 'GOOD AFTERNOON' : hr < 21 ? 'GOOD EVENING' : 'GOOD NIGHT';
-    const left = d.total - d.done; const nxt = d.timeline.filter(x => x.state === 'upcoming' && x.time);
+    const left = d.total - d.done;
+    const soon = (x) => x.at ? new Date(x.at).getTime() : 0;                    // 10.81: by real time — tonight's bedtime after the evening namaz
+    d.timeline = [...d.timeline].sort((a, b) => (a.state === 'upcoming' && b.state === 'upcoming' && a.at && b.at) ? soon(a) - soon(b) : 0);
+    const nxt = d.timeline.filter(x => x.state === 'upcoming' && x.time);
     const pct = d.total ? Math.round(100 * d.done / d.total) : 0;
     const ring = h('div', { class: 'ring', html: `<svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="31" stroke="rgba(255,255,255,.25)" stroke-width="8" fill="none"/><circle cx="38" cy="38" r="31" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 31 * pct / 100).toFixed(1)} 999" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle" fill="#fff" font-size="16" font-weight="900">${pct}%</text></svg>` });
     const els = [h('div', { class: 'card hero' }, h('div', { class: 'grow' }, h('div', { class: 'g' }, greet), h('div', { class: 't' }, !d.total ? 'Nothing planned yet' : !left ? 'Everything is done today' : `${left} thing${left > 1 ? 's' : ''} left today`),
@@ -78,7 +81,7 @@
     // the day in order
     const box = h('div', { class: 'card dark' }, h('h3', {}, 'Today'));
     const open = d.timeline.filter(x => x.state !== 'done' && x.state !== 'info' && x.kind !== 'focus'); const done = d.timeline.filter(x => x.state === 'done');
-    const secs = [['NEXT', open.filter(x => x.time && x.state === 'upcoming')], ['STILL OPEN', open.filter(x => x.time && (x.state === 'late' || x.state === 'missed'))], ['ANY TIME TODAY', open.filter(x => !x.time)]];
+    const secs = [['NEXT', open.filter(x => x.time && x.state === 'upcoming').sort((a, b) => (a.at && b.at) ? new Date(a.at) - new Date(b.at) : 0)], ['STILL OPEN', open.filter(x => x.time && (x.state === 'late' || x.state === 'missed'))], ['ANY TIME TODAY', open.filter(x => !x.time)]];
     const rels = [];
     for (const [title, rows] of secs) {
       if (!rows.length) continue; box.append(h('div', { class: 'sec' }, title));
