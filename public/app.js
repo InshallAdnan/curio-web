@@ -147,8 +147,20 @@
       h('div', { class: 'hero' }, h('h2', {}, `${greet}${name ? ', ' + name : ''}`), h('p', {}, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · Curio on the web')),
       h('div', { class: 'grid', id: 'homegrid' }, h('div', { class: 'card' }, h('p', {}, 'Loading…')))));
     const grid = $('#homegrid', v);
-    const [f, docs] = await Promise.all([fin('overview').catch(e => ({ err: e.message })), pagesList().catch(() => [])]);
+    const [f, docs, tk] = await Promise.all([fin('overview').catch(e => ({ err: e.message })), pagesList().catch(() => []),
+      post('/api/tracker', { op: 'home', args: {} }).then(r => r.data).catch(() => null)]);
     grid.replaceChildren();
+    if (tk && !tk.empty) {                                         // 10.81: today from the Tracker first
+      const t12 = (x) => { if (!x) return ''; let [a, b] = x.split(':').map(Number); const ap = a < 12 ? 'AM' : 'PM'; return `${a % 12 || 12}:${String(b).padStart(2, '0')} ${ap}`; };
+      const left = tk.total - tk.done, next = (tk.timeline || []).filter(x => x.state === 'upcoming' && x.time && x.kind !== 'sleep').slice(0, 4);
+      grid.append(h('a', { class: 'card', href: '#/tracker', style: 'text-decoration:none' }, h('h3', {}, 'Today'),
+        h('div', { class: 'big' }, left ? `${left} left` : 'All done ✓'), h('p', {}, `${tk.done} of ${tk.total} done`),
+        next.length ? h('div', { class: 'links', style: 'margin-top:8px' }, next.map(x => h('span', { style: 'display:flex;gap:8px;font-size:13px;padding:3px 0' }, h('span', { class: 'faint', style: 'min-width:64px' }, t12(x.time)), x.title))) : null));
+      const sl = tk.sleep, q = (tk.quit || [])[0];
+      if (sl || q) grid.append(h('a', { class: 'card', href: '#/tracker', style: 'text-decoration:none' }, h('h3', {}, 'You'),
+        sl ? h('div', {}, h('div', { class: 'faint' }, 'Last night'), h('div', { class: 'big', style: `font-size:22px;color:${sl.color}` }, `${Math.floor(sl.minutes / 60)}h ${sl.minutes % 60}m`)) : null,
+        q ? h('div', { style: 'margin-top:10px' }, h('div', { class: 'faint' }, q.name), h('div', { class: 'big', style: 'font-size:22px' }, `${q.days} days`), h('p', {}, `best ${q.best}`)) : null));
+    }
     if (f.err) grid.append(h('div', { class: 'card' }, h('h3', {}, 'Finance'), h('p', {}, f.err)));
     else if (f.empty) grid.append(h('div', { class: 'card' }, h('h3', {}, 'Finance'), h('p', {}, 'No accounts yet.'),
       h('div', { class: 'row', style: 'margin-top:14px' }, h('a', { class: 'btn primary', href: '#/settings' }, ic('upload'), 'Import from desktop'), h('a', { class: 'btn', href: '#/finance' }, 'Open Finance'))));
