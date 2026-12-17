@@ -197,12 +197,13 @@ def statement(con, aid):
     """Every movement of one account, oldest first, with the balance after each → list of dicts."""
     a = account(con, aid); rows = []
     for t in con.execute('SELECT * FROM transactions WHERE account_id=?', (aid,)):
-        rows.append(dict(date=t['date'], id=t['id'], what='income' if t['kind'] == 'income' else 'expense', title=t['title'], delta=net_effect(t['kind'], t['amount'], t['fee'])))
+        rows.append(dict(date=t['date'], time=t['time'] if 'time' in t.keys() else '', id=t['id'], what='income' if t['kind'] == 'income' else 'expense', title=t['title'], delta=net_effect(t['kind'], t['amount'], t['fee'])))
     for f in con.execute('SELECT f.*, a.name AS fn, b.name AS tn FROM transfers f JOIN accounts a ON a.id=f.from_account_id JOIN accounts b ON b.id=f.to_account_id '
                          'WHERE from_account_id=? OR to_account_id=?', (aid, aid)):
-        if f['to_account_id'] == aid: rows.append(dict(date=f['date'], id=f['id'], what='transfer_in', title=f"from {f['fn']}", delta=f['amount_in']))
-        if f['from_account_id'] == aid: rows.append(dict(date=f['date'], id=f['id'], what='transfer_out', title=f"to {f['tn']}", delta=-(f['amount_out'] + f['fee'])))
-    rows.sort(key=lambda r: (r['date'], r['what'], r['id']))
+        tm = f['time'] if 'time' in f.keys() else ''
+        if f['to_account_id'] == aid: rows.append(dict(date=f['date'], time=tm, id=f['id'], what='transfer_in', title=f"from {f['fn']}", delta=f['amount_in']))
+        if f['from_account_id'] == aid: rows.append(dict(date=f['date'], time=tm, id=f['id'], what='transfer_out', title=f"to {f['tn']}", delta=-(f['amount_out'] + f['fee'])))
+    rows.sort(key=lambda r: (r['date'], r['time'] or '', r['what'], r['id']))      # 10.83: same day → by time of day when it is given
     run = a['opening']
     for r in rows: run += r['delta']; r['balance'] = run
     return rows

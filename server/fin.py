@@ -70,7 +70,7 @@ def meta(con):
                 accounts=[dict(D(a), balance=bal.get(a['id'], 0)) for a in ledger.accounts(con, True)],
                 categories=L(ledger.categories(con)), goals=L(goals.list_goals(con)), kinds=ledger.KINDS, colors=ledger.COLORS,
                 currencies=currency.currencies_in_use(con), cat_colors=CAT_COLORS,
-                settings={k: setting(con, k, '') for k in ('spend_limit', 'emergency_account', 'emergency_months', 'overview_hidden', 'auto_post_subs', 'hide_amounts')})
+                settings={k: setting(con, k, '') for k in ('spend_limit', 'emergency_account', 'emergency_months', 'overview_hidden', 'auto_post_subs', 'hide_amounts', 'hide_total')})
 
 
 # ───────────────────────── views ─────────────────────────
@@ -118,6 +118,12 @@ def transactions(con, args):
     rows = ledger.list_transactions(con, month=args.get('month') or None, account_id=I(args.get('account')), kind=args.get('kind') or None,
                                     category=I(args.get('category')), search=(args.get('search') or '').strip())
     rows = L(rows); b = base(con); inc = exp = 0
+    run = {}                                                     # 10.83: the account's balance before / after each entry (like a bank statement)
+    for aid in {r['account_id'] for r in rows}:
+        for x in ledger.statement(con, aid):
+            if x['what'] in ('income', 'expense'): run[x['id']] = (x['balance'] - x['delta'], x['balance'])
+    for r in rows:
+        if r['id'] in run: r['bal_before'], r['bal_after'] = run[r['id']]
     for r in rows:
         v = currency.to_base(con, abs(r['net']), r['currency']) or 0
         if r['kind'] == 'income': inc += v
@@ -292,7 +298,7 @@ def asset_save(con, a):
 def set_settings(con, a):
     for k in ('spend_limit',):
         if k in a: fdb.set_setting(con, k, str(M(a[k])))
-    for k in ('emergency_account', 'emergency_months', 'overview_hidden', 'auto_post_subs', 'hide_amounts'):   # hide_amounts: the 👁 button (desktop follows)
+    for k in ('emergency_account', 'emergency_months', 'overview_hidden', 'auto_post_subs', 'hide_amounts', 'hide_total'):   # hide_total: 10.83 only the big total; hide_amounts: the 👁 button (desktop follows)
         if k in a: fdb.set_setting(con, k, str(a[k]))
     if a.get('base'): currency.set_base(con, a['base'])
     return True

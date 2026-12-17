@@ -72,14 +72,19 @@ a { color: inherit; }
 
 /* ── wallet cards ── */
 .wallets { display: grid; gap: 12px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); margin-top: 12px; }
-.wallet { position: relative; border-radius: 14px; padding: 13px 14px; min-height: 96px; color: #fff; cursor: pointer; overflow: hidden; border: 0; text-align: left; display: flex; flex-direction: column;
-  background: linear-gradient(135deg, var(--c) 0%, color-mix(in srgb, var(--c) 72%, #000) 100%); box-shadow: 0 6px 16px color-mix(in srgb, var(--c) 28%, transparent); transition: transform .15s; }
-.wallet:hover { transform: translateY(-2px); }
-.wallet::after { content: ""; position: absolute; right: -30px; top: -40px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255, 255, 255, .1); }
-.wallet .nm { font-weight: 700; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; }
-.wallet .am { font-size: 14.5px; font-weight: 600; opacity: .95; margin-top: 2px; position: relative; }
-.wallet .ft { margin-top: auto; display: flex; justify-content: space-between; font-size: 11.5px; opacity: .8; position: relative; padding-top: 8px; }
-.wallet.light { color: #fff; }
+.wallet { position: relative; border-radius: 14px; padding: 13px 14px 12px; min-height: 92px; color: var(--ink); cursor: pointer; overflow: hidden; text-align: left; display: flex; flex-direction: column;
+  background: var(--card2); border: 1px solid var(--line); transition: border-color .15s, transform .15s; }      /* 10.83: calm cards — the account colour is only a thin line + dot */
+.wallet::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); }
+.wallet:hover { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); transform: translateY(-1px); }
+.wallet .nm { font-weight: 600; font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; min-width: 0; }
+.wallet .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet .wdot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.wallet .am { font-size: 19px; font-weight: 700; letter-spacing: -.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.wallet .ft { margin-top: auto; display: flex; justify-content: space-between; font-size: 11.5px; color: var(--faint); padding-top: 8px; }
+.eyebtn { border: 1px solid var(--line); background: var(--card2); border-radius: 10px; font-size: 16px; width: 36px; height: 36px; cursor: pointer; line-height: 1; }
+.eyebtn:hover { border-color: var(--accent); }
+.balcol .ba { font-weight: 650; font-variant-numeric: tabular-nums; } .balcol .bb { font-size: 11.5px; color: var(--faint); }
+.balline { font-size: 12.5px; color: var(--muted); margin: -2px 0 6px; grid-column: 1 / -1; } .balline b { color: var(--ink); }
 .addcard { border: 1.5px dashed var(--line); border-radius: 14px; min-height: 96px; display: grid; place-items: center; color: var(--muted); cursor: pointer; background: none; font-weight: 600; }
 .addcard:hover { border-color: var(--accent); color: var(--accent); }
 

@@ -34,7 +34,8 @@
   // ── money (same as finance/money.py) ──
   const SYM = { PKR: 'Rs', USD: '$', EUR: '€', GBP: '£', INR: '₹', AED: 'AED', SAR: 'SAR', CAD: 'C$', AUD: 'A$', JPY: '¥' };
   const PLAIN = new Set(['PKR', 'INR', 'JPY']);
-  const HIDDEN = () => !!(META && META.settings && META.settings.hide_amounts === '1');   // the 👁 button: amounts as ••••••
+  const HIDDEN = () => false;                                // 10.83: only the big total can be hidden now (its own 👁), every other amount stays visible
+  const HIDE_TOTAL = () => !(META && META.settings && META.settings.hide_total === '0');      // hidden unless you chose to show it
   function fmt(m, cur, o = {}) {
     if (m == null) return '—';
     if (HIDDEN()) { const p0 = cur ? (SYM[cur] || cur) : ''; return p0 + (p0.length > 1 ? ' ' : '') + '••••••'; }
@@ -231,7 +232,16 @@
       { kind: t.kind, amount: t.id ? plain(t.amount) : '', title: t.title, account: t.account_id, category: t.category_id, date: t.date, time: t.time, fee: t.fee ? plain(t.fee) : '', note: t.note },
       async (v) => { await api('tx_save', { ...v, id: t.id }); toast(t.id ? 'Saved' : 'Added'); await reload(); },
       { extra: t.id ? btn('Delete', 'ghost danger', async () => { if (await ask('Delete this transaction?')) { $('.scrim') && $('.scrim').remove(); await act('tx_delete', { ids: [t.id] }, 'Deleted'); } }) : null,
-        onBuild: (body) => { body.elements.kind.addEventListener('change', () => { const c = body.elements.category; c.replaceChildren(...opts(catOpts(body.elements.kind.value), '', 'No category')); }); } });
+        onBuild: (body) => { body.elements.kind.addEventListener('change', () => { const c = body.elements.category; c.replaceChildren(...opts(catOpts(body.elements.kind.value), '', 'No category')); });
+          // 10.83: the account's balance right now, and after this entry
+          const E = body.elements, line = h('div', { class: 'balline' }), fld = E.category.closest('.fld');
+          const paint = () => { const a = META.accounts.find(x => x.id === +E.account.value); if (!a) { line.textContent = ''; return; }
+            const amt = Math.round((parseFloat(String(E.amount.value).replace(/,/g, '')) || 0) * 100), fee = Math.round((parseFloat(String(E.fee.value).replace(/,/g, '')) || 0) * 100);
+            const now = a.balance - (t.id && t.account_id === a.id ? (t.kind === 'income' ? t.amount - (t.fee || 0) : -(t.amount + (t.fee || 0))) : 0);
+            const after = now + (E.kind.value === 'income' ? amt - fee : -(amt + fee));
+            line.replaceChildren(h('span', {}, `${a.name} balance ${fmt(now, a.currency, { whole: true })}`), amt ? h('span', {}, ' → after this ', h('b', {}, fmt(after, a.currency, { whole: true }))) : null); };
+          if (fld && fld.parentNode) fld.after(line);
+          ['account', 'amount', 'fee', 'kind'].forEach(k => E[k] && E[k].addEventListener(k === 'amount' || k === 'fee' ? 'input' : 'change', paint)); paint(); } });
   }
   async function editTx(id) { txDialog(await api('tx_get', { id })); }
   function tfDialog(t) {
@@ -362,13 +372,14 @@
     // balance + recent
     const accs = META.accounts.filter(a => !a.archived && a.kind !== 'person'); const cols = Math.max(2, Math.min(4, Math.ceil((accs.length + 1) / 2)));
     const wallets = h('div', { class: 'wallets', style: { '--cols': cols } }, accs.map((a, i) => h('button', { class: 'wallet', style: { '--c': a.color || 'var(--accent)' }, title: 'Every movement of this account', onclick: () => statementDialog(a.id) },
-      h('div', { class: 'nm' }, a.name), h('div', { class: 'am' }, fmt(a.balance, a.currency, { whole: true })), h('div', { class: 'ft' }, h('span', {}, kindLabel(a.kind)), h('span', {}, a.currency)))),
+      h('div', { class: 'nm' }, h('i', { class: 'wdot' }), h('span', {}, a.name)), h('div', { class: 'am' }, fmt(a.balance, a.currency, { whole: true })), h('div', { class: 'ft' }, h('span', {}, kindLabel(a.kind)), h('span', {}, a.currency)))),
       h('button', { class: 'addcard', onclick: () => accDialog() }, '+ Add account'));
     wallets.style.setProperty('--cols', cols);
-    const eye = btn(HIDDEN() ? '🙈 Show amounts' : '👁 Hide amounts', 'ghost sm', async () => { await api('settings_set', { hide_amounts: HIDDEN() ? '0' : '1' }); await reload(); });
-    eye.title = 'Hide every amount in Finance (shows ••••••). The desktop app follows the same choice.';
-    const balance = card('Balance', [eye, chip(b), btn('All accounts', 'ghost sm', () => location.hash = '#accounts')], h('div', { class: 'hero' }, W(d.net.accounts)),
-      d.net.assets ? h('div', { class: 'muted' }, `Net worth with the things you own: ${W(d.net.total)}`) : null, wallets);
+    const ht = HIDE_TOTAL();
+    const eye = h('button', { class: 'eyebtn', title: ht ? 'Show the total' : 'Hide the total', onclick: async () => { await api('settings_set', { hide_total: ht ? '0' : '1' }); await reload(); } }, ht ? '👁' : '🙈');
+    const total = h('div', { class: 'hero row', style: { gap: '10px', alignItems: 'center' } }, h('span', {}, ht ? (SYM[B()] || B()) + ' ••••••' : W(d.net.accounts)), eye);
+    const balance = card('Balance', [chip(b), btn('All accounts', 'ghost sm', () => location.hash = '#accounts')], total,
+      d.net.assets ? h('div', { class: 'muted' }, `Net worth with the things you own: ${ht ? '••••••' : W(d.net.total)}`) : null, wallets);
     const recent = card('Recent transactions', btn('View all', 'ghost sm', () => location.hash = '#transactions'),
       d.recent.length ? d.recent.map(t => { const name = t.title || t.category_name || (t.kind === 'income' ? 'Income' : 'Expense'); const c = catById(t.category_id);
         return h('div', { class: 'li', style: { cursor: 'pointer' }, onclick: () => editTx(t.id) }, h('div', { class: 'av', style: { background: c && c.color || (t.kind === 'income' ? 'var(--income)' : 'var(--expense)') } }, name[0].toUpperCase()),
@@ -479,9 +490,11 @@
         h('td', { class: 't' }, t.title || (c ? c.name : (t.kind === 'income' ? 'Income' : 'Expense'))), h('td', { class: 'muted', 'data-m': 'hide' }, t.note || ''),
         h('td', { class: 'sm' }, h('span', { class: 'row', style: { gap: '6px' } }, dot(t.account_color || 'var(--muted)', 8), t.account_name)),
         h('td', { class: 'sm' }, c ? h('span', { class: 'catpill' }, dot(catColor(c), 8), c.name) : h('span', { class: 'faint' }, '—')),
-        h('td', { class: 'amt right nowrap ' + t.kind, style: { fontWeight: 700 } }, fmt(t.net, t.currency, { sign: true })), h('td', { class: 'right faint', 'data-m': 'hide' }, t.fee ? fmt(t.fee, t.currency) : ''));
+        h('td', { class: 'amt right nowrap ' + t.kind, style: { fontWeight: 700 } }, fmt(t.net, t.currency, { sign: true })), h('td', { class: 'right faint', 'data-m': 'hide' }, t.fee ? fmt(t.fee, t.currency) : ''),
+        h('td', { class: 'right nowrap balcol', title: 'The account balance before and after this entry' }, t.bal_after == null ? '' : [h('div', { class: 'ba' }, fmt(t.bal_after, t.currency, { whole: true })),
+          h('div', { class: 'bb' }, 'before ' + fmt(t.bal_before, t.currency, { whole: true }))]));
     }));
-    el.append(h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', { class: 'ck' }, all), h('th', {}, 'Date'), h('th', {}, 'Title'), h('th', {}, 'Note'), h('th', {}, 'Account'), h('th', {}, 'Category'), h('th', { class: 'right' }, 'Amount'), h('th', { class: 'right' }, 'Fee'))), tb));
+    el.append(h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', { class: 'ck' }, all), h('th', {}, 'Date'), h('th', {}, 'Title'), h('th', {}, 'Note'), h('th', {}, 'Account'), h('th', {}, 'Category'), h('th', { class: 'right' }, 'Amount'), h('th', { class: 'right' }, 'Fee'), h('th', { class: 'right' }, 'Balance'))), tb));
     function paintSel() {
       $$('tr[data-id]', tb).forEach(tr => { const on = ST.sel.has(+tr.dataset.id); tr.classList.toggle('sel', on); tr.querySelector('input').checked = on; });
       all.checked = ST.sel.size === d.rows.length; $$('.bulk').forEach(b => b.remove());
