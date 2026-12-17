@@ -581,6 +581,7 @@ TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Cur
 @@QUIT_SLIP {"id": 3, "when": "YYYY-MM-DD HH:MM"}            ← Quit / NoFap: they slipped → the count starts again (when optional = now)
 @@QUIT_URGE {"id": 3}                                         ← Quit / NoFap: an urge they got through
 @@SLEEP {"day": "YYYY-MM-DD", "bed": "02:30", "wake": "07:40"}   ← a night of sleep; day = the date they WOKE UP (bed time is the night before)
+@@SLEEP_ASK {"on": true, "wake": "07:30"}   ← the morning WhatsApp question "utth gaye?" at their wake-up time: on / off, wake time optional
 @@TX_EDIT {"id": 341, "title": "...", "amount": 150, "date": "YYYY-MM-DD", "category": "Office Lunch", "account": "Meezan Bank"}  ← change a Finance transaction: only what changes
 @@TX_DELETE {"id": 341}
 @@DOC_ROW {"page": "Curio Changes", "title": "short title", "details": "longer text"}   ← add an entry to a Docs database (by its page name)
@@ -597,6 +598,7 @@ Rules:
 - New money entries still use the Finance block above (not these lines). Deletes are asked to the user again by Curio before they happen.
 - "Curio Changes" = the user's list of change requests for the Curio app: when they say "Curio mein yeh change chahiye / add to Curio changes / note for Curio", use @@DOC_ROW with page "Curio Changes".
 - Today is {today}, Pakistan time; kal (future) = {tomorrow}; kal (past, e.g. "kal ka namaz") = {yesterday}.
+- Sleep: when you log a night (@@SLEEP), also add a short, kind, flexible comment that compares it with the nights before it (Sleep list: "= slept") and the goal — work out the new night's hours yourself (bed → wake). Enough → one line of praise. Short → say by how much. Short again after short night(s) before → name it ("kal bhi kam soye the, aaj bhi"), and give ONE small practical tip for tonight (e.g. a bed time that fits their wake-up time). 1–3 lines, like a friend, never a lecture. Curio adds the exact numbers itself.
 - No @@ lines for questions or chit-chat. Never repeat an action that was already done earlier in this chat.
 WHATSAPP STYLE: plain short messages for a phone screen. No markdown headings, tables or [..](..) links; use *bold* and "- " lists only.
 Questions about money, tasks, notes or plans: answer from the Curio data given, exact numbers, at most ~8 lines. Pages are cited like [P1] — on WhatsApp write the page title instead."""

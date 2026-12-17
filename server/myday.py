@@ -1704,7 +1704,7 @@ def write_planned_night(c, night, bed, wake):
 
 def ensure_last_night(c, at=None):
     at = at or now()
-    if setting(c, 'sleep_auto') != '1': return None
+    if setting(c, 'sleep_auto') != '1' or setting(c, 'sleep_ask') == '1': return None
     night = at.date() - timedelta(days=1)
     wg = setting(c, 'wake_goal') or '07:00'
     if at.strftime('%H:%M') < wg: return None                                       # too early to know
@@ -2126,7 +2126,7 @@ def sleep_nights(c, start, end):
 def ensure_recent_nights(c, at=None, back=7):
     """fill in up to a week of missing nights (from the PC or your usual times), never before you turned auto sleep on"""
     at = at or now()
-    if setting(c, 'sleep_auto') != '1': return 0
+    if setting(c, 'sleep_auto') != '1' or setting(c, 'sleep_ask') == '1': return 0       # 10.82: asked on WhatsApp instead — no made-up nights
     since = setting(c, 'sleep_auto_since')
     if not since: since = iso(today() - timedelta(days=1)); set_setting(c, 'sleep_auto_since', since)
     have = {night_of(r['bed']) for r in sleeps(c, 30)}; n = 0

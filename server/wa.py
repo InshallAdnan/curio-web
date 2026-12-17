@@ -106,7 +106,7 @@ HELP = """*Curio — WhatsApp* 🤖
 *Notes:* "note: brand idea — …" · "yaad rakhna …"
 *Paise:* "aaj 1200 lunch Meezan se" → list aayegi → *save* / *save 1 3* / *cancel*
 *NoFap:* "main fail ho gaya" → reset · "urge aayi thi, bach gaya"
-*Neend:* "2:30 soya, 7:40 utha"
+*Neend:* "2:30 soya, 7:40 utha" · "roz subah 7:30 pe poochna" (Curio subah khud poochega)
 *Badlein:* "kal ka Dhuhr wudu done karo" · "Biryani wali entry ka title Office Lunch: Biryani karo" · "client call ko 6 baje karo" · "woh task delete karo"
 *Curio Changes:* "Curio change: editor mein columns chahiye" → Docs › Curio Changes mein entry (screenshot bhi bhej sakte hain)
 *Voice note:* bol kar bhejein — Curio sun kar likh leta hai
@@ -175,6 +175,34 @@ def _reminder_answer(st, text, ctx_id):
     except Exception as e: return f"⚠ {r['title']} mark nahi hua: {str(e)[:140]}"
 
 
+_UP = re.compile(r'^\s*(haan|han|haa|ha|ji|jee|yes|yup|ya|yeah|ok|g|uth gaya|utth gaya|uth gya|utth gya|uth gayi|utth gayi|uth gai|jaag gaya|jag gaya|utha hua hoon|uth chuka|good morning|gm)\b[\s!.,a-z]*$', re.I)
+_NOT_UP = re.compile(r'^\s*(nahi|nhi|nahin|nai|no|abhi nahi|abhi nhi|so raha|so rha|thori der|5 min|10 min|baad mein)\b', re.I)
+
+
+def _sleep_answer(st, sa, text, now):
+    """→ a reply (str), a hint for the AI '(Curio: …)', or None (not about sleep)"""
+    import tracker
+    has_time = bool(re.search(r'\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*(baje|bje|am|pm)\b|\bso(ya|yi|ye|\s*ga)|\butt?h[ae]|usual|wahi|same|roz wal', text, re.I))
+    if time.time() - sa['ts'] > (5 if sa['stage'] == 'up' else 2) * 3600: sa['stage'] = None; return None
+    if sa['stage'] == 'up' and not has_time:
+        if _NOT_UP.match(text): return 'Theek hai 😴 thori der baad phir poochunga.'
+        if not _UP.match(text): return None
+        sa['stage'] = 'times'; sa['ts'] = time.time(); st['last_event'] = 'sleep_ask'
+        try: tracker.run(tracker.sleep_ask_done)
+        except Exception: pass
+        try: u = tracker.call('sleep', {'mode': 'week'}); bed = u.get('bed') or ''
+        except Exception: bed = ''
+        return (f"Good morning! 🌞 Raat kitne baje soye the, aur utthe kab — abhi ({now:%-I:%M})?\n"
+                f"Jaise: \"1:15 soya, 7:35 utha\"" + (f" · ya \"usual\" ({bed})" if bed else ''))
+    if not has_time: return None
+    sa['stage'] = None
+    u = {}
+    try: u = tracker.call('sleep', {'mode': 'week'})
+    except Exception: pass
+    return (f"(Curio: this answers the morning sleep question. Log the night with @@SLEEP, day {now:%Y-%m-%d}. If only one time is given it is the bed time "
+            f"and wake = {now:%H:%M}. \"usual / wahi\" = bed {u.get('bed', '?')}, wake {u.get('wake', '?')}. Then compare it as the sleep rule says. If the message is clearly about something else, ignore this note.)")
+
+
 def _pending(st):
     """the cards of the last WhatsApp answer that still wait for Save"""
     cid, mi = st.get('chat_id'), st.get('cards_msg')
@@ -219,6 +247,12 @@ def handle(key, st, m, c=None):
             if st.get('last_media') and time.time() - st['last_media']['ts'] < 60: text = '(Main ne ek picture bheji hai, bina text ke. Agar pichli baat se saaf hai ke kahan lagani hai to wahan "image": true ke saath add karo, warna mujh se poocho kahan add karun.)'
             else: return 'Yeh cheez abhi nahi samajhta — likh kar bhejein.'
     ctx_id = (m.get('context') or {}).get('id')
+    hint = ''
+    sa = st.get('sleep_ask')
+    if sa and sa.get('stage') and time.time() - sa['ts'] < 8 * 3600 and text:           # 10.82: the morning sleep question
+        r_ = _sleep_answer(st, sa, text, now)
+        if isinstance(r_, str) and not r_.startswith('('): return r_
+        hint = r_ or ''
     if t == 'text' and not _pending(st)[1]:
         quick = _reminder_answer(st, text, ctx_id)
         if quick: return quick
@@ -242,6 +276,7 @@ def handle(key, st, m, c=None):
     if st.get('pending_del') and (sv or cn or re.match(r'^\s*(haan|han|ji|jee|yes|ok)\s*$', text, re.I)):
         return _do_deletes(st, not cn)
     ctx = _write_ctx(st)
+    if hint: text = hint + ' ' + text
     r = _ask(st, now, text, ctx, images)
     st['chat_id'] = r['id']; msg = r['msg']; acts = msg.get('actions') or []
     reply = (msg.get('content') or '').strip()
@@ -298,8 +333,10 @@ def _write_ctx(st=None):
             qs = M.habits(c, 'quit')
             if qs: o.append('Quit / NoFap (id: name — days clean): ' + '; '.join(f"{q['id']}: {q['name']} — {M.quit_stats(c, q)['days']} days" for q in qs))
             sl = M.sleep_nights(c, t - timedelta(days=8), t)
-            o.append('Sleep (woke-up day: bed → wake, sleep id): ' + '; '.join(
-                f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} (id {r['id']})" for n, r in sorted(sl.items())))
+            o.append('Sleep (woke-up day: bed → wake = slept, sleep id): ' + '; '.join(
+                f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} = {M.hm(r['minutes'])} (id {r['id']})" for n, r in sorted(sl.items())))
+            o.append(f"Sleep goal {M.hm(int(M.setting(c, 'sleep_goal') or 450))} a night · usual bed {M.setting(c, 'sleep_usual_bed') or '?'}, wake {M.setting(c, 'sleep_usual_wake') or '?'}"
+                     f" · morning WhatsApp sleep question: {'on' if M.setting(c, 'sleep_ask') == '1' else 'off'}")
             return '\n'.join(o)
         out.append(tracker.run(tk))
     except Exception as e: out.append(f'(Tracker not readable: {e})')
@@ -421,7 +458,25 @@ def _apply(adds, st):
                     return r['id'] if r else None
                 sid = tracker.run(fsl)
                 tracker.call('sleep_save', {'day': day, 'bed': x['bed'], 'wake': x['wake'], **({'id': sid} if sid else {})})
-                out.append(f"✅ Neend: {x['bed']} → {x['wake']} (utthe {day})")
+                line = f"✅ Neend: {x['bed']} → {x['wake']} (utthe {day})"
+                try:
+                    z = tracker.call('sleep_summary', {'day': day}); M_ = tracker.M
+                    if z.get('mins'):
+                        line += f" = *{M_.hm(z['mins'])}*"
+                        bits = ([f"kal {M_.hm(z['yesterday'])}"] if z.get('yesterday') else []) + ([f"{z['n']} din avg {M_.hm(z['avg'])}"] if z.get('avg') else []) + [f"goal {M_.hm(z['goal'])}"]
+                        line += '\n📊 ' + ' · '.join(bits)
+                except Exception: pass
+                if st is not None and st.get('sleep_ask'): st['sleep_ask']['stage'] = None
+                try: tracker.run(tracker.sleep_ask_done) if day == datetime.now(PK).strftime('%Y-%m-%d') else None
+                except Exception: pass
+                out.append(line)
+            elif k == 'sleep_ask':
+                w = str(x.get('wake') or '').strip()
+                if w and not re.fullmatch(r'\d{1,2}:\d{2}', w): raise ValueError('uthne ka time jaise 07:30')
+                on = x.get('on', True) not in (False, 'false', 0, 'off')
+                tracker.call('sleep_usual', {'ask': on, **({'wake': w.zfill(5)} if w else {})})
+                u = tracker.call('sleep', {'mode': 'week'})
+                out.append(f"✅ Subah neend ka sawal: {'on — roz ' + u['wake'] + ' baje poochunga' if on else 'band'}")
             elif k in ('quit_slip', 'quit_urge'):
                 qid = int(x['id']); when = str(x.get('when') or '')[:16].replace(' ', 'T') or None
                 tracker.call('quit_log', {'id': qid, 'kind': 'relapse' if k == 'quit_slip' else 'urge', 'note': 'WhatsApp', **({'when': when} if when else {})})
@@ -745,7 +800,8 @@ def remind(items):
                 st.setdefault('reminders', []).append(meta); del st['reminders'][:-12]
                 for wid in set(st.get('sent_ids', {})) - before: st.setdefault('sent_meta', {})[wid] = meta
                 if len(st.get('sent_meta', {})) > 30: st['sent_meta'] = dict(list(st['sent_meta'].items())[-30:])
-            st['last_event'] = 'reminder' if kind in ('habit', 'task') and ref else st.get('last_event')
+            if kind == 'sleep_ask': st['sleep_ask'] = {'day': day, 'ts': time.time(), 'stage': 'up'}; st['last_event'] = 'sleep_ask'
+            else: st['last_event'] = 'reminder' if kind in ('habit', 'task') and ref else st.get('last_event')
             _save(st)
         except WAError as e: st['last_error'] = f'reminder: {e}'; _save(st); break
     return n

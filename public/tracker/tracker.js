@@ -305,7 +305,7 @@
     }
     const lab = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
     p.replaceChildren(h('div', { class: 'card' }, h('h3', {}, `Every night ${t12(d.bed)} → ${t12(d.wake)}`, h('span', { class: 'sp' }), h('button', { class: 'btn sm', onclick: () => usualForm(d) }, 'Change usual times')),
-      h('div', { class: 'muted' }, d.auto ? 'Each night fills in by itself, on the day you woke up. If a night was different, tap that day.' : 'Tap the day you woke up to log that night.')),
+      h('div', { class: 'muted' }, d.ask ? `WhatsApp asks you every morning at ${t12(d.wake)} — reply “haan”, then your times. You can also tap a day.` : d.auto ? 'Each night fills in by itself, on the day you woke up. If a night was different, tap that day.' : 'Tap the day you woke up to log that night.')),
       h('div', { class: 'card' }, h('div', { class: 'row', style: { marginBottom: '8px' } }, h('button', { class: 'btn sm', onclick: () => { SL.off--; draw(); } }, '‹'), h('b', { class: 'grow', style: { textAlign: 'center' } }, lab),
         h('button', { class: 'btn sm' + (SL.off ? ' primary' : ' soft'), onclick: () => { SL.off = 0; draw(); } }, 'This month'), h('button', { class: 'btn sm', disabled: SL.off >= 0, onclick: () => { SL.off++; draw(); } }, '›')),
         grid, h('div', { class: 'row faint', style: { marginTop: '10px' } }, h('span', { style: { color: 'var(--good)' } }, '● Good'), h('span', { style: { color: 'var(--poor)' } }, '● Poor'), h('span', { style: { color: 'var(--bad)' } }, '● Bad'))));
@@ -321,8 +321,11 @@
   }
   function usualForm(d) {
     const b = inp(d.bed, '', 'time'), w = inp(d.wake, '', 'time'), g = inp(d.goal, '', 'number');
-    sheet('Usual sleep', h('div', {}, h('div', { class: 'grid2' }, field('In bed', b), field('Up', w)), field('A good night = minutes of sleep', g)),
-      [['Save', 'primary', () => act('sleep_usual', { bed: b.value, wake: w.value, goal: g.value }, 'Saved')]]);
+    const ask = h('input', { type: 'checkbox' }); ask.checked = !!d.ask;       // 10.82: the morning question on WhatsApp
+    sheet('Usual sleep', h('div', {}, h('div', { class: 'grid2' }, field('In bed', b), field('Up', w)), field('A good night = minutes of sleep', g),
+      h('label', { class: 'row', style: { gap: '8px', marginTop: '10px', cursor: 'pointer' } }, ask, h('b', {}, 'Ask me on WhatsApp every morning')),
+      h('div', { class: 'faint' }, 'At your “Up” time WhatsApp asks “Utth gaye?”. Say haan, then when you slept — Curio saves the night and compares it with the nights before. While this is on, nights are not filled in by themselves.')),
+      [['Save', 'primary', () => act('sleep_usual', { bed: b.value, wake: w.value, goal: g.value, ask: ask.checked }, 'Saved')]]);
   }
 
   // ── Quit (anything: smoking, NoFap, sugar…) — one simple card each ──

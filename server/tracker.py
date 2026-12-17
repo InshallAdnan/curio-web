@@ -273,7 +273,7 @@ def sleep_view(c, a):
     n = M.sleep_nights(c, s - timedelta(days=1), e - timedelta(days=1))           # 10.77: a night is shown on the day you WOKE UP
     return dict(start=s, end=e, nights={M.iso(k + timedelta(days=1)): _sleep_row(c, v) for k, v in n.items()}, by='wake', goal=int(M.setting(c, 'sleep_goal') or 450),
                 bed=M.setting(c, 'sleep_usual_bed') or M.setting(c, 'bed_goal') or '23:00', wake=M.setting(c, 'sleep_usual_wake') or M.setting(c, 'wake_goal') or '07:00',
-                auto=M.setting(c, 'sleep_auto') == '1')
+                auto=M.setting(c, 'sleep_auto') == '1' and M.setting(c, 'sleep_ask') != '1', ask=M.setting(c, 'sleep_ask') == '1')
 
 
 def sleep_save(c, a):
@@ -289,8 +289,50 @@ def sleep_save(c, a):
     return True
 
 
+# 10.82: the morning sleep question on WhatsApp (instead of filling the night in from the usual times)
+def _ask_state(c):
+    try: return json.loads(M.setting(c, 'sleep_ask_state') or '{}')
+    except ValueError: return {}
+
+
+def sleep_ask_due(c, at):
+    """→ the question to send now, or None. At your wake-up time, then (no answer, no night logged) twice more, 45 min apart"""
+    if M.setting(c, 'sleep_ask') != '1': return None
+    wake = (M.setting(c, 'sleep_usual_wake') or M.setting(c, 'wake_goal') or '07:30')[:5]
+    day = M.iso(at.date()); s = _ask_state(c)
+    if s.get('day') != day: s = dict(day=day, n=0, next=wake)
+    night = at.date() - timedelta(days=1); r = M.sleep_nights(c, night, night).get(night)
+    if r and not r.get('auto'): s['done'] = True
+    late = (at - datetime.combine(at.date(), datetime.strptime(wake, '%H:%M').time())).total_seconds() > 4 * 3600
+    if s.get('done') or s['n'] >= 3 or at.strftime('%H:%M') < s['next'] or late:
+        M.set_setting(c, 'sleep_ask_state', json.dumps(s)); return None
+    s['n'] += 1; s['next'] = (at + timedelta(minutes=45)).strftime('%H:%M'); M.set_setting(c, 'sleep_ask_state', json.dumps(s))
+    return 'Good morning ☀️ Utth gaye?' if s['n'] == 1 else 'Utth gaye? 🙂'
+
+
+def sleep_ask_done(c, a=None):
+    s = _ask_state(c); s.update(day=M.iso(M.today()), done=True); s.setdefault('n', 1); s.setdefault('next', '23:59')
+    M.set_setting(c, 'sleep_ask_state', json.dumps(s)); return True
+
+
+def sleep_summary(c, day):
+    """the night that ended on `day` next to the nights before it (minutes) — for the WhatsApp comparison"""
+    d = _d(day); goal = int(M.setting(c, 'sleep_goal') or 450)
+    n = M.sleep_nights(c, d - timedelta(days=8), d - timedelta(days=1))
+    by = {k + timedelta(days=1): r['minutes'] for k, r in n.items()}
+    prev = [by[k] for k in sorted(by) if k < d][-7:]
+    return dict(mins=by.get(d), yesterday=by.get(d - timedelta(days=1)), avg=round(sum(prev) / len(prev)) if prev else None, n=len(prev), goal=goal,
+                short_before=_short_run(by, d, goal))
+
+
+def _short_run(by, d, goal):
+    k = 0                                                                # short nights in a row just before this one
+    while by.get(d - timedelta(days=k + 1)) is not None and by[d - timedelta(days=k + 1)] < goal - 30: k += 1
+    return k
+
+
 OPS = {
-    'home': home, 'tasks': tasks, 'task_save': task_save, 'checkins': checkins, 'habit_save': habit_save, 'sleep': sleep_view, 'sleep_save': sleep_save,
+    'home': home, 'tasks': tasks, 'task_save': task_save, 'checkins': checkins, 'habit_save': habit_save, 'sleep': sleep_view, 'sleep_save': sleep_save, 'sleep_ask_done': sleep_ask_done, 'sleep_summary': lambda c, a: sleep_summary(c, a['day']),
     'calendar': calendar_events, 'calendar_move': calendar_move,
     'timeline': lambda c, a: M.timeline(c, _d(a.get('day'))),
     'task_done': lambda c, a: M.complete(c, int(a['id']), bool(a.get('on', True))),
@@ -306,7 +348,8 @@ OPS = {
     'habit_restart': lambda c, a: M.restart_habit(c, int(a['id'])),
     'sleep_delete': lambda c, a: M.delete_sleep(c, int(a['id'])),
     'sleep_usual': lambda c, a: [M.set_setting(c, k, str(a[v])) for k, v in (('sleep_usual_bed', 'bed'), ('bed_goal', 'bed'), ('sleep_usual_wake', 'wake'), ('wake_goal', 'wake'),
-                                                                            ('sleep_goal', 'goal')) if a.get(v) is not None],
+                                                                            ('sleep_goal', 'goal')) if a.get(v) not in (None, '')]
+                                + ([M.set_setting(c, 'sleep_ask', '1' if a['ask'] else '0')] if a.get('ask') is not None else []),
     'quit': lambda c, a: [_quit(c, h) for h in M.habits(c, 'quit')],
     'quit_save': lambda c, a: M.save_habit(c, dict(M.habit(c, int(a['id'])) if a.get('id') else {}, kind='quit', name=a['name'], why=a.get('why', ''), routine='',
                                                    days=list(range(7)), time=a.get('time') or (M.habit(c, int(a['id']))['time'] if a.get('id') else '22:00'),
@@ -511,6 +554,10 @@ def tick():
         except Exception: pass
         for key, title, body, kind, ref in M.due_reminders(c, at, 15):
             M.mark_sent(c, key); items.append((title, body, kind, ref))
+        try:
+            q = sleep_ask_due(c, at)
+            if q: items.append((q, 'Jab utth jayein to "haan" likhein — phir raat ka time poochunga.', 'sleep_ask', M.iso(at.date())))
+        except Exception: pass
         for n in M.due_nudges(c, at, active=False):
             if n['kind'] != 'drift' and not n['active_only']:       # the phone gets only "phone too" nudges; screen ones stay on the PC
                 M.nudge_fired(c, n['id'], at); items.append((n['text'], '', 'nudge', None))
