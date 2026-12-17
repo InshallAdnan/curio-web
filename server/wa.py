@@ -334,7 +334,7 @@ def _write_ctx(st=None):
             if qs: o.append('Quit / NoFap (id: name — days clean): ' + '; '.join(f"{q['id']}: {q['name']} — {M.quit_stats(c, q)['days']} days" for q in qs))
             sl = M.sleep_nights(c, t - timedelta(days=8), t)
             o.append('Sleep (woke-up day: bed → wake = slept, sleep id): ' + '; '.join(
-                f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} = {M.hm(r['minutes'])} (id {r['id']})" for n, r in sorted(sl.items())))
+                f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} = {M.hm(r['minutes'])}{' (guessed from usual times — not real, do not compare)' if r.get('auto') else ''} (id {r['id']})" for n, r in sorted(sl.items())))
             o.append(f"Sleep goal {M.hm(int(M.setting(c, 'sleep_goal') or 450))} a night · usual bed {M.setting(c, 'sleep_usual_bed') or '?'}, wake {M.setting(c, 'sleep_usual_wake') or '?'}"
                      f" · morning WhatsApp sleep question: {'on' if M.setting(c, 'sleep_ask') == '1' else 'off'}")
             return '\n'.join(o)

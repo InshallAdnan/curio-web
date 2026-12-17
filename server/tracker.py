@@ -319,7 +319,7 @@ def sleep_summary(c, day):
     """the night that ended on `day` next to the nights before it (minutes) — for the WhatsApp comparison"""
     d = _d(day); goal = int(M.setting(c, 'sleep_goal') or 450)
     n = M.sleep_nights(c, d - timedelta(days=8), d - timedelta(days=1))
-    by = {k + timedelta(days=1): r['minutes'] for k, r in n.items()}
+    by = {k + timedelta(days=1): r['minutes'] for k, r in n.items() if not r.get('auto') or k + timedelta(days=1) == d}   # guessed (auto) nights are not compared
     prev = [by[k] for k in sorted(by) if k < d][-7:]
     return dict(mins=by.get(d), yesterday=by.get(d - timedelta(days=1)), avg=round(sum(prev) / len(prev)) if prev else None, n=len(prev), goal=goal,
                 short_before=_short_run(by, d, goal))
