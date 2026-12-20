@@ -900,8 +900,8 @@ def due_reminders(c, at=None, window=15):
         manual = setting(c, 'journal_mode') != 'auto'
         for tm in (setting(c, 'journal_times') or '').split(','):
             w = hhmm(tm.strip())
-            if w: fire(f"journal:{SURFACE}:{iso(t)}:{tm.strip()}", w, ('Aaj ka journal nahi likha ✍️' if manual else 'Aaj ka journal abhi khali hai ✍️'),
-                       ('Morrow › Journal › Open today’s note — 2 minute, aaj ka din likh do.' if manual else 'Morrow › Journal mein aaj ka note bana hua hai — bas bhar do.'), 'journal', None)
+            if w: fire(f"journal:{SURFACE}:{iso(t)}:{tm.strip()}", w, ('Today’s journal is not written yet ✍️' if manual else 'Today’s journal is still empty ✍️'),
+                       ('Morrow › Journal › Open today’s note — two minutes about your day.' if manual else 'Today’s note is ready in Morrow › Journal — just fill it in.'), 'journal', None)
     return out
 
 

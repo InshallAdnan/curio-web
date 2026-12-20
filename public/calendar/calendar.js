@@ -127,10 +127,10 @@
   // ?only=tasks: the left panel is your RAW TASKS — write them here without a date, then drag one onto the calendar when you want to do it
   function renderRaw() {
     const L = $('#left'); L.classList.remove('hide'); L.classList.add('raw');
-    const inp = h('input', { type: 'text', class: 'rawin', placeholder: '+ Likho aur Enter' });
+    const inp = h('input', { type: 'text', class: 'rawin', placeholder: '+ Write and press Enter' });
     inp.addEventListener('keydown', async (k) => {
       if (k.key !== 'Enter' || !inp.value.trim()) return;
-      try { await trk('task_save', { task: { title: inp.value.trim(), day: null, time: null, minutes: 60, remind: -1 } }); inp.value = ''; toast('Notepad mein add'); load(); } catch (x) { toast(x.message); }
+      try { await trk('task_save', { task: { title: inp.value.trim(), day: null, time: null, minutes: 60, remind: -1 } }); inp.value = ''; toast('Added to the notepad'); load(); } catch (x) { toast(x.message); }
     });
     const items = (S.raw || []).map(t => {
       const el = h('div', { class: 'rawit', title: 'Drag onto the calendar · tap to pick a day' }, h('span', { class: 'grip' }, '⠿'), h('span', { class: 'rt' }, t.title),
@@ -157,11 +157,11 @@
     put(L, h('div', { class: 'rawbox' },
         h('div', { class: 'rawhead' }, h('b', {}, 'Notepad'), (S.raw || []).length ? h('span', { class: 'cnt' }, String(S.raw.length)) : null, h('div', { class: 'grow' }),
           innerWidth < 900 ? h('button', { class: 'ib', onclick: () => L.classList.remove('open') }, '✕') : null),
-        h('div', { class: 'short' }, 'Kuch yaad aaye to yahan likh do. Jab karna ho, calendar pe kheench do (phone: tap karo).'), inp,
-        items.length ? items : h('div', { class: 'short' }, 'Khali hai.')),
+        h('div', { class: 'short' }, 'Write down whatever comes to mind. When it is time to do it, drag it onto the calendar (phone: tap it).'), inp,
+        items.length ? items : h('div', { class: 'short' }, 'Empty.')),
       h('div', { class: 'rawbox' }, h('div', { class: 'rawhead' }, h('b', {}, 'Focus')), tabs,
-        h('div', { class: 'short' }, S.fkind === 'month' ? 'Is mahine ke 3–5 bade kaam.' : 'Is hafte ke 3–5 bade kaam.'), fin,
-        fl.length ? fl.map(frow) : h('div', { class: 'short' }, S.fkind === 'month' ? 'Jaise: “Portfolio website live karna”' : 'Jaise: “Timelenders videos pehle”')));
+        h('div', { class: 'short' }, S.fkind === 'month' ? 'The 3–5 big things for this month.' : 'The 3–5 big things for this week.'), fin,
+        fl.length ? fl.map(frow) : h('div', { class: 'short' }, S.fkind === 'month' ? 'e.g. “Put the portfolio website live”' : 'e.g. “Timelenders videos first”')));
   }
   function rawDrag(el, t) {
     el.addEventListener('pointerdown', (ev) => {
