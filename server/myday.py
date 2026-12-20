@@ -845,6 +845,9 @@ def today_summary(c):
 
 
 # ───────────────────────── reminders ─────────────────────────
+SURFACE = 'web'                 # 10.75: the PC sets 'pc' — a journal reminder comes on both (desktop + WhatsApp)
+
+
 def due_reminders(c, at=None, window=15):
     """[(key, title, body, kind, ref)] that are due now (within the last `window` minutes) and not sent yet"""
     at = at or now(); t = at.date(); out = []
@@ -884,8 +887,21 @@ def due_reminders(c, at=None, window=15):
              f"{len(s['tasks']['today'])} tasks today, {len(s['tasks']['overdue'])} overdue, {s['habits']} habits" + (f"\n“{q['text']}”" if q else ''), 'morning', None)
     m = hhmm(setting(c, 'memory_time'))
     if m:
-        n = memory_of_day(c)
-        if n: fire(f"memory:{iso(t)}", m, 'Memory of the day: ' + (n['title'] or 'a note'), (n['content'] or '')[:160], 'memory', n['id'])
+        jm = None                                                   # 10.75: Memory of the day comes from your old journal notes (the PC picks it)
+        try:
+            jm = json.loads(setting(c, 'journal_memory') or 'null')
+            if not jm or jm.get('day') != iso(t): jm = None
+        except Exception: jm = None
+        if jm: fire(f"memory:{iso(t)}", m, jm.get('title') or 'Memory of the day', (jm.get('text') or '')[:220], 'memory', None)
+        else:
+            n = memory_of_day(c)
+            if n: fire(f"memory:{iso(t)}", m, 'Memory of the day: ' + (n['title'] or 'a note'), (n['content'] or '')[:160], 'memory', n['id'])
+    if setting(c, 'journal_remind') == '1' and setting(c, 'journal_last') != iso(t):          # 10.75: today's journal is still empty
+        manual = setting(c, 'journal_mode') != 'auto'
+        for tm in (setting(c, 'journal_times') or '').split(','):
+            w = hhmm(tm.strip())
+            if w: fire(f"journal:{SURFACE}:{iso(t)}:{tm.strip()}", w, ('Aaj ka journal nahi likha ✍️' if manual else 'Aaj ka journal abhi khali hai ✍️'),
+                       ('Morrow › Journal › Open today’s note — 2 minute, aaj ka din likh do.' if manual else 'Morrow › Journal mein aaj ka note bana hua hai — bas bhar do.'), 'journal', None)
     return out
 
 
