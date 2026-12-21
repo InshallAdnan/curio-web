@@ -13,6 +13,7 @@ Two ways to use it:
 import base64, json, os, sqlite3, threading, urllib.request, urllib.error
 
 WRITE_WORDS = ('INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'CREATE', 'ALTER', 'DROP')
+STATS = {'rt': 0, 'ms': 0.0}          # 10.86: database round trips + their time, for the "slow request" line in the log
 
 
 # ───────────────────────── values ─────────────────────────
@@ -53,6 +54,12 @@ class Turso:
         self.url = url.rstrip('/'); self.token = token.strip()
 
     def _post(self, body, base=None):
+        import time as _t
+        t0 = _t.time()
+        try: return self._post1(body, base)
+        finally: STATS['rt'] += 1; STATS['ms'] += (_t.time() - t0) * 1000
+
+    def _post1(self, body, base=None):
         req = urllib.request.Request((base or self.url) + '/v2/pipeline', data=json.dumps(body).encode(), method='POST',
                                      headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
         try:

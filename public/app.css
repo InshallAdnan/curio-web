@@ -215,3 +215,77 @@ button.sec { border: 0; background: none; width: 100%; cursor: pointer; text-ali
   .view { bottom: calc(62px + env(safe-area-inset-bottom)); }
   .ask-fab { bottom: calc(78px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* ── Home dashboard (10.86): answer first, today biggest, few cards, "needs you" in one place ── */
+.dash { max-width: 1180px; }
+.dhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.dhead h1 { margin: 0 0 4px; }
+.dhead .sub { margin: 0; max-width: 760px; line-height: 1.45; }
+.dacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.dacts .btn svg, .dicon svg, .dwarn svg { width: 16px; height: 16px; }
+.dgrid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; align-items: start; }
+.dgrid > .card { grid-column: span 6; min-width: 0; }
+.dgrid > .dtoday { grid-column: span 7; grid-row: span 2; }
+.dgrid > .dmoney { grid-column: span 5; }
+.dgrid > .dneeds { grid-column: span 5; }
+.dgrid > .dweek { grid-column: span 5; }
+.dgrid > .drecent { grid-column: span 7; }
+.dgrid > .ddocs { grid-column: span 5; }
+a.card { color: inherit; text-decoration: none; display: block; }
+a.card:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.dskel { min-height: 160px; background: linear-gradient(90deg, var(--card) 0%, var(--card2) 50%, var(--card) 100%); background-size: 200% 100%; animation: dsk 1.2s infinite linear; }
+@keyframes dsk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.dtop { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; }
+.dring { position: relative; width: 92px; height: 92px; flex: none; }
+.ring .rbg { fill: none; stroke: var(--card2); stroke-width: 9; }
+.ring .rfg { fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray .4s; }
+.dringtxt { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.dringtxt b { font-size: 18px; } .dringtxt span { font-size: 11px; color: var(--muted); }
+.dwarn { display: inline-flex; gap: 6px; align-items: center; color: var(--warn); font-size: 13px; text-decoration: none; margin-top: 4px; }
+.dtop3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; }
+.dpill { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; }
+.dpill.done { text-decoration: line-through; opacity: .6; }
+.dlist { display: flex; flex-direction: column; gap: 2px; }
+.drow { display: grid; grid-template-columns: 20px 70px 1fr auto; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 9px; cursor: pointer; }
+.drow:hover { background: var(--hover); }
+.drow input { width: 17px; height: 17px; accent-color: var(--accent); margin: 0; }
+.drow .dtime { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.drow .dtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drow.done .dtitle { text-decoration: line-through; color: var(--faint); }
+.drow.late .dtime { color: var(--expense); }
+.dtag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); white-space: nowrap; }
+.ddone summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px; }
+.dchip { display: inline-block; font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 3px 10px; margin-top: 8px; }
+.dchip.good { color: var(--income); background: color-mix(in srgb, var(--income) 12%, transparent); }
+.dchip.bad { color: var(--expense); background: color-mix(in srgb, var(--expense) 12%, transparent); }
+.dstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-top: 14px; }
+.dstats > div { display: flex; flex-direction: column; gap: 2px; }
+.dstats b { font-size: 17px; }
+.dtotal { display: inline-flex; align-items: center; gap: 2px; }
+.dicon { height: 26px; padding: 0 5px; }
+.dup { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.dneed { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.dform { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+.dform .inp { height: 34px; min-width: 0; }
+.ddays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+.dday { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--muted); }
+.dday .ring .rbg, .dday .ring .rfg { stroke-width: 5; }
+.dday i { font-style: normal; font-size: 10.5px; color: var(--faint); }
+.dday.now span { color: var(--accent); font-weight: 700; }
+.drow2 { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.drow2:first-of-type { border-top: 0; }
+.drow2 .dtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dfoot { margin-top: 16px; font-size: 12.5px; }
+.ddlg { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); padding: 20px; width: min(440px, 92vw); box-shadow: var(--shadow); }
+.ddlg::backdrop { background: rgba(0, 0, 0, .35); }
+.ddlg h3 { margin: 0 0 12px; }
+.dfields { display: flex; flex-direction: column; gap: 8px; }
+.dfields .inp { flex: 1; min-width: 0; height: 38px; }
+@media (max-width: 980px) {
+  .dgrid > .card, .dgrid > .dtoday, .dgrid > .dmoney, .dgrid > .dneeds, .dgrid > .dweek, .dgrid > .drecent, .dgrid > .ddocs { grid-column: 1 / -1; grid-row: auto; }
+  .dgrid { display: flex; flex-direction: column; }
+  .dgrid > .dneeds { order: 1; } .dgrid > .dtoday { order: 0; } .dgrid > .dmoney { order: 2; } .dgrid > .dweek { order: 3; } .dgrid > .drecent { order: 4; } .dgrid > .ddocs { order: 5; }
+  .dform { grid-template-columns: 1fr 1fr; } .dform .btn { grid-column: 1 / -1; }
+}
+.dgrid > .ddocs.wide { grid-column: 1 / -1; } .ddocs.wide .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.dgrid > .dtoday { align-self: stretch; }

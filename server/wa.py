@@ -303,65 +303,78 @@ def handle(key, st, m, c=None):
 
 
 def _write_ctx(st=None):
-    """10.72: what the WhatsApp AI may change — with ids (check-ins, tasks, recent money, Docs databases)"""
+    """10.72: what the WhatsApp AI may change — with ids (check-ins, tasks, recent money, Docs databases).
+    10.86: Docs, Tracker and Finance are read at the same time (three threads), not one after another — a faster reply."""
     import tracker, fin, pages
-    out = []
-    try:
+    from concurrent.futures import ThreadPoolExecutor
+    dbs_box = {}
+
+    def dbs():
+        if 'v' not in dbs_box: dbs_box['v'] = _doc_dbs()
+        return dbs_box['v']
+
+    def docs_part():
         rec = list((st or {}).get('recent_rows') or [])
-        dbid = _doc_dbs().get('curio changes')
+        dbid = dbs().get('curio changes')
         if dbid:
             rows = pages.run(lambda: pages.db_get(dbid))['rows'][-8:]
             rec += [{'id': r['id'], 'title': r['title'], 'page': 'Curio Changes'} for r in rows if r['id'] not in {x['id'] for x in rec}]
-        if rec: out.append('Recent Docs entries (row id: page › title): ' + '; '.join(f"{r['id']}: {r['page']} › {r['title']}" for r in rec[-14:]))
-    except Exception: pass
+        return ('Recent Docs entries (row id: page › title): ' + '; '.join(f"{r['id']}: {r['page']} › {r['title']}" for r in rec[-14:])) if rec else ''
+
+    def tk(c):
+        M = tracker.M; t = M.today(); y = t - timedelta(days=1); o = []
+        logs = {(r[0], r[1]): r[2] for r in c.execute('SELECT habit_id, day, state FROM habit_log WHERE day>=?', (M.iso(y),))}
+        hs = [h for h in M.habits(c) if h.get('kind', 'build') == 'build']
+        o.append('Check-ins (id: name time — yesterday / today): ' + '; '.join(
+            f"{h['id']}: {h['name']}{' ' + h['time'] if h.get('time') else ''} — {logs.get((h['id'], M.iso(y))) or '-'} / {logs.get((h['id'], M.iso(t))) or '-'}" for h in hs[:60]))
+        lo, hi = M.iso(t - timedelta(days=7)), M.iso(t + timedelta(days=14))
+        ts = [x for x in M.tasks(c) if (not x['day'] and not x['done_at']) or (x['day'] and lo <= x['day'] <= hi)]
+        o.append('Tasks (#id day time title [state]): ' + '; '.join(
+            f"#{x['id']} {x['day'] or 'no-date'} {x['time'] or ''} {x['title']} [{'done' if x['done_at'] else 'open'}]" for x in ts[:80]))
+        qs = M.habits(c, 'quit')
+        if qs: o.append('Quit / NoFap (id: name — days clean): ' + '; '.join(f"{q['id']}: {q['name']} — {M.quit_stats(c, q)['days']} days" for q in qs))
+        sl = M.sleep_nights(c, t - timedelta(days=8), t)
+        o.append('Sleep (woke-up day: bed → wake = slept, sleep id): ' + '; '.join(
+            f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} = {M.hm(r['minutes'])}{' (guessed from usual times — not real, do not compare)' if r.get('auto') else ''} (id {r['id']})" for n, r in sorted(sl.items())))
+        o.append(f"Sleep goal {M.hm(int(M.setting(c, 'sleep_goal') or 450))} a night · usual bed {M.setting(c, 'sleep_usual_bed') or '?'}, wake {M.setting(c, 'sleep_usual_wake') or '?'}"
+                 f" · morning WhatsApp sleep question: {'on' if M.setting(c, 'sleep_ask') == '1' else 'off'}")
+        return '\n'.join(o)
+
+    def fx(con):
+        from finance import ledger
+        rows = ledger.list_transactions(con, limit=30)
+        o = ['Recent Finance transactions (#id date amount title | category | account): ' + '; '.join(
+            f"#{r['id']} {r['date']} {'+' if r['kind'] == 'income' else '-'}{r['amount'] / 100:g} {r['currency']} {r['title'] or ''} | {r['category_name'] or '-'} | {r['account_name']}" for r in rows)]
+        o.append('Accounts: ' + ', '.join(a['name'] for a in ledger.accounts(con, True) if a.get('kind') != 'person'))
+        try:
+            from finance import udhaar as UD
+            pp = UD.people(con)
+            if pp: o.append('Lend & Borrow (person: balance; + they owe you): ' + '; '.join(f"{p['name']}: {p['balance'] / 100:g}" for p in pp[:30]))
+        except Exception: pass
+        o.append('Categories: ' + ', '.join(f"{c['name']} ({c['kind']})" for c in ledger.categories(con)))
+        return '\n'.join(o)
+
+    def bank_part():
+        import bank
+        return bank.ctx()
+
+    jobs = {'docs': docs_part, 'tracker': lambda: tracker.run(tk), 'fin': lambda: fin.run(fx), 'bank': bank_part,
+            'dbs': lambda: 'Docs pages with a database: ' + ', '.join(sorted(dbs().keys())[:40])}
+    res = {}
+    with ThreadPoolExecutor(5) as ex:
+        futs = {k: ex.submit(f) for k, f in jobs.items()}
+        for k, f in futs.items():
+            try: res[k] = f.result() or ''
+            except Exception as e: res[k] = {'tracker': f'(Tracker not readable: {e})', 'fin': f'(Finance not readable: {e})'}.get(k, '')
+    out = []
+    if res['docs']: out.append(res['docs'])
     rem = [x for x in (st or {}).get('reminders', []) if time.time() - x['ts'] < 6 * 3600]
     if rem: out.append('Reminders Curio sent on WhatsApp lately (newest last; a short "done"/"yes" usually means the newest one): ' +
                        '; '.join(f"{x['title']} ({x['kind']} id {x['id']}, {datetime.fromtimestamp(x['ts'], PK):%H:%M}{', answered' if x.get('answered') else ''})" for x in rem[-6:]))
-    try:
-        import bank; b = bank.ctx()
-        if b: out.append(b)
-    except Exception: pass
+    if res['bank']: out.append(res['bank'])
     m = (st or {}).get('last_media')
     if m and time.time() - m['ts'] < 7200: out.append(f"Last picture/file the user sent: {m['name']} ({int((time.time() - m['ts']) / 60)} min ago) — attach it with \"image\": true")
-    try:
-        def tk(c):
-            M = tracker.M; t = M.today(); y = t - timedelta(days=1); o = []
-            logs = {(r[0], r[1]): r[2] for r in c.execute('SELECT habit_id, day, state FROM habit_log WHERE day>=?', (M.iso(y),))}
-            hs = [h for h in M.habits(c) if h.get('kind', 'build') == 'build']
-            o.append('Check-ins (id: name time — yesterday / today): ' + '; '.join(
-                f"{h['id']}: {h['name']}{' ' + h['time'] if h.get('time') else ''} — {logs.get((h['id'], M.iso(y))) or '-'} / {logs.get((h['id'], M.iso(t))) or '-'}" for h in hs[:60]))
-            lo, hi = M.iso(t - timedelta(days=7)), M.iso(t + timedelta(days=14))
-            ts = [x for x in M.tasks(c) if (not x['day'] and not x['done_at']) or (x['day'] and lo <= x['day'] <= hi)]
-            o.append('Tasks (#id day time title [state]): ' + '; '.join(
-                f"#{x['id']} {x['day'] or 'no-date'} {x['time'] or ''} {x['title']} [{'done' if x['done_at'] else 'open'}]" for x in ts[:80]))
-            qs = M.habits(c, 'quit')
-            if qs: o.append('Quit / NoFap (id: name — days clean): ' + '; '.join(f"{q['id']}: {q['name']} — {M.quit_stats(c, q)['days']} days" for q in qs))
-            sl = M.sleep_nights(c, t - timedelta(days=8), t)
-            o.append('Sleep (woke-up day: bed → wake = slept, sleep id): ' + '; '.join(
-                f"{M.iso(n + timedelta(days=1))}: {r['bed'][11:16]} → {r['wake'][11:16]} = {M.hm(r['minutes'])}{' (guessed from usual times — not real, do not compare)' if r.get('auto') else ''} (id {r['id']})" for n, r in sorted(sl.items())))
-            o.append(f"Sleep goal {M.hm(int(M.setting(c, 'sleep_goal') or 450))} a night · usual bed {M.setting(c, 'sleep_usual_bed') or '?'}, wake {M.setting(c, 'sleep_usual_wake') or '?'}"
-                     f" · morning WhatsApp sleep question: {'on' if M.setting(c, 'sleep_ask') == '1' else 'off'}")
-            return '\n'.join(o)
-        out.append(tracker.run(tk))
-    except Exception as e: out.append(f'(Tracker not readable: {e})')
-    try:
-        def fx(con):
-            from finance import ledger
-            rows = ledger.list_transactions(con, limit=30)
-            o = ['Recent Finance transactions (#id date amount title | category | account): ' + '; '.join(
-                f"#{r['id']} {r['date']} {'+' if r['kind'] == 'income' else '-'}{r['amount'] / 100:g} {r['currency']} {r['title'] or ''} | {r['category_name'] or '-'} | {r['account_name']}" for r in rows)]
-            o.append('Accounts: ' + ', '.join(a['name'] for a in ledger.accounts(con, True) if a.get('kind') != 'person'))
-            try:
-                from finance import udhaar as UD
-                pp = UD.people(con)
-                if pp: o.append('Lend & Borrow (person: balance; + they owe you): ' + '; '.join(f"{p['name']}: {p['balance'] / 100:g}" for p in pp[:30]))
-            except Exception: pass
-            o.append('Categories: ' + ', '.join(f"{c['name']} ({c['kind']})" for c in ledger.categories(con)))
-            return '\n'.join(o)
-        out.append(fin.run(fx))
-    except Exception as e: out.append(f'(Finance not readable: {e})')
-    try: out.append('Docs pages with a database: ' + ', '.join(sorted(_doc_dbs().keys())[:40]))
-    except Exception: pass
+    out += [x for x in (res['tracker'], res['fin'], res['dbs']) if x]
     return '\n'.join(out)
 
 
@@ -744,7 +757,7 @@ def hook(raw, sig):
         tok = _lock()
         if not tok: return 'queued'
         try:
-            time.sleep(2.5)                                                  # a second message right behind ("Record karo") joins this one
+            time.sleep(1.5)                                                  # 10.86: 1.5 s (was 2.5) — a second message right behind ("Record karo") joins this one
             while True:
                 q = _queue()
                 if not q: break

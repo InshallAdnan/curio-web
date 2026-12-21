@@ -45,6 +45,17 @@ def _cookie(name, value, max_age, secure):
 
 
 def app(env, start):
+    """10.86: every request is timed; a slow one (or one with many database trips) leaves one line in the log"""
+    t0 = time.time(); rt0, ms0 = tdb.STATS['rt'], tdb.STATS['ms']
+    try: return _app(env, start)
+    finally:
+        ms = (time.time() - t0) * 1000; rt = tdb.STATS['rt'] - rt0
+        if ms > 900 or rt > 8:
+            p = (urllib.parse.parse_qs(env.get('QUERY_STRING', '')).get('__p') or [env.get('PATH_INFO', '')])[0]
+            print(f'⏱ slow /{p} {ms:.0f} ms · db {rt} trips {tdb.STATS["ms"] - ms0:.0f} ms', flush=True)
+
+
+def _app(env, start):
     r = Req(env); secure = r.origin.startswith('https')
     headers = [('Cache-Control', 'no-store')]
 
@@ -179,6 +190,11 @@ def app(env, start):
             import fin
             b = r.json()
             try: return send('200 OK', {'ok': True, 'data': fin.call(b.get('op'), b.get('args') or {})})
+            except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
+        if path == '/home':                                           # 10.86: the dashboard — one call, everything read at the same time
+            import home
+            b = r.json()
+            try: return send('200 OK', {'ok': True, 'data': home.call(b.get('op') or 'summary', b.get('args') or {})})
             except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
         if path == '/bank':
             import bank

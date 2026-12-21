@@ -331,15 +331,26 @@ def _book(con, c, row, recent, linked_tx):
 
 
 # ───────────────────────── the hook ─────────────────────────
+_OK_TOKENS = {}       # 10.86: sha256(token) → expiry; the same Google token comes every minute for an hour — check it with Google once
+
+
 def check_identity(token):
     """the Apps Script's Google identity token → True when it is the Google account saved in Curio"""
+    import hashlib
+    if not token: return False
+    h = hashlib.sha256(token.encode()).hexdigest()
+    if _OK_TOKENS.get(h, 0) > time.time() + 30: return True
     want = (cfg().get('email') or '').strip().lower()
-    if not want or not token: return False
+    if not want: return False
     try:
         with urllib.request.urlopen('https://oauth2.googleapis.com/tokeninfo?' + urllib.parse.urlencode({'id_token': token}), timeout=15) as r:
             info = json.loads(r.read())
     except Exception: return False
-    return str(info.get('email', '')).lower() == want and str(info.get('email_verified')).lower() == 'true' and int(info.get('exp', 0)) > time.time()
+    ok = str(info.get('email', '')).lower() == want and str(info.get('email_verified')).lower() == 'true' and int(info.get('exp', 0)) > time.time()
+    if ok:
+        if len(_OK_TOKENS) > 50: _OK_TOKENS.clear()
+        _OK_TOKENS[h] = int(info.get('exp', 0))
+    return ok
 
 
 def hook(body):
@@ -347,7 +358,7 @@ def hook(body):
     mails = [m for m in (body.get('messages') or []) if isinstance(m, dict) and m.get('id')][:40]
     if not mails: return {'ok': True, 'done': []}
     ids = [str(m['id']) for m in mails]
-    seen = {r['id'] for r in _db([("SELECT id FROM bank_mail WHERE status NOT IN ('error','ignored') AND id IN (%s)" % ','.join('?' * len(ids)), tuple(ids))])[0].dicts()}
+    seen = {r['id'] for r in _db([("SELECT id FROM bank_mail WHERE status != 'error' AND id IN (%s)" % ','.join('?' * len(ids)), tuple(ids))])[0].dicts()}
     new = sorted([m for m in mails if str(m['id']) not in seen], key=lambda m: m.get('date') or '')
     c = cfg(); out = [{'id': i, 'status': 'seen'} for i in seen]
     if not new: return {'ok': True, 'done': out}
@@ -364,9 +375,10 @@ def hook(body):
         return res
     rows = fin.run(go)
     for r in rows: _save_row(r); out.append({'id': r['id'], 'status': r['status']})
-    c['last_hook'] = time.time(); set_cfg(c)
-    try: flush()
-    except Exception as e: print('bank flush', e, flush=True)
+    c['last_hook'] = time.time(); set_cfg(c)                       # only when something new came (the script repeats the last email for 10 minutes)
+    if any(r['status'] not in ('ignored', 'error') for r in rows):
+        try: flush()
+        except Exception as e: print('bank flush', e, flush=True)
     return {'ok': True, 'done': out}
 
 
@@ -375,7 +387,10 @@ def tick():
     """held receipts and half-known own transfers, then the WhatsApp message"""
     import fin
     now = datetime.now(PK)
-    rows = _rows("status IN ('hold','waiting')")
+    # 10.86: one look at the table each minute — nothing waiting and nothing to tell → done (no more database trips)
+    rows = _rows("status IN ('hold','waiting') OR (asked=0 AND status IN ('known','ask','transfer','asked_tf','linked'))")
+    if not rows: return {'bank': 0}
+    rows = [r for r in rows if r['status'] in ('hold', 'waiting')]
     if rows:
         c = cfg(); since = (now - timedelta(days=5)).strftime('%Y-%m-%d'); recent = _rows('at >= ?', (since,))
         linked_tx = {o['tx_id'] for o in recent if o.get('tx_id')}
@@ -401,9 +416,13 @@ def flush():
     """new bank entries → one WhatsApp message (only inside WhatsApp's free 24-hour window; otherwise they wait)"""
     import wa
     c = cfg()
-    if not c.get('ask', True): return {'bank': 'quiet'}
     rows = _rows("asked=0 AND status IN ('known','ask','transfer','asked_tf','linked')")
-    rows = [r for r in rows if not (r['status'] == 'linked' and r.get('tf_id'))]          # the second email of a transfer: nothing new
+    if not c.get('ask', True):                                   # asking is off: nothing will be sent — stop looking at them every minute
+        if rows: _db([('UPDATE bank_mail SET asked=1 WHERE id IN (%s)' % ','.join('?' * len(rows)), tuple(r['id'] for r in rows))])
+        return {'bank': 'quiet'}
+    quiet = [r for r in rows if r['status'] == 'linked' and r.get('tf_id')]               # the second email of a transfer: nothing new
+    if quiet: _db([('UPDATE bank_mail SET asked=1 WHERE id IN (%s)' % ','.join('?' * len(quiet)), tuple(r['id'] for r in quiet))])
+    rows = [r for r in rows if not (r['status'] == 'linked' and r.get('tf_id'))]
     if not rows: return {'bank': 0}
     cl = wa._cloud(); st = wa._st()
     if not cl or not st.get('owner') or time.time() - (st.get('last_in_ts') or 0) > 23.5 * 3600: return {'bank': f'{len(rows)} waiting for WhatsApp'}

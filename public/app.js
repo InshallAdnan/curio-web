@@ -33,6 +33,8 @@
     cal: 'M4 5h16v16H4zM16 3v4M8 3v4M4 10h16', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
     check: 'M20 6 9 17l-5-5', morrow: 'M4 4h11l5 5v11H4zM15 4v5h5M8 13h8M8 17h5', more: 'M5 12h.01M12 12h.01M19 12h.01', search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
     insta: 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17.5 6.5h.01', pin: 'M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+    plus: 'M12 5v14M5 12h14', eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', eyeoff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2',
+    bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3 3 8h18z', alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
     fb: 'M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z', upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12', out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   };
   const ic = (n) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
@@ -140,44 +142,170 @@
     return (neg ? '−' : '') + (sym ? sym + (sym.length > 1 ? ' ' : '') : '') + (a / 100).toLocaleString('en-US', { maximumFractionDigits: 0 });
   };
 
+  // ══════════════ Home — the dashboard (10.86) ══════════════
+  // Built on what good dashboards do: the answer first (one sentence), today top-left and biggest, only a few cards,
+  // things that need you in one place, details one click away. It opens at once from the last copy kept in this browser
+  // and refreshes in the background (one call to /api/home reads Tracker, Finance, bank emails and Docs at the same time).
+  const home = async (op, args = {}) => (await post('/api/home', { op, args })).data;
+  const HKEY = 'curio-home-v1';
+  let HOME = null, HOME_BUSY = false;
+  const t12 = (x) => { if (!x) return ''; let [a, b] = x.split(':').map(Number); return `${a % 12 || 12}:${String(b).padStart(2, '0')} ${a < 12 ? 'AM' : 'PM'}`; };
+  const rs = (paisa, cur) => money(paisa, cur || (HOME && HOME.money && HOME.money.base) || 'PKR');
+  const ago = (ts) => { const s = Math.round(Date.now() / 1000 - ts); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
+  const hm = (m) => m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  function ring(done, total, size = 92) {
+    const r = (size - 10) / 2, c = 2 * Math.PI * r, f = total ? Math.min(1, done / total) : 0;
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`); svg.setAttribute('width', size); svg.setAttribute('height', size); svg.setAttribute('class', 'ring');
+    const mk = (cls, extra) => { const e = document.createElementNS(ns, 'circle'); e.setAttribute('cx', size / 2); e.setAttribute('cy', size / 2); e.setAttribute('r', r); e.setAttribute('class', cls); for (const k in extra) e.setAttribute(k, extra[k]); return e; };
+    svg.append(mk('rbg', {})); if (f > 0) svg.append(mk('rfg', { 'stroke-dasharray': `${c * f} ${c}`, transform: `rotate(-90 ${size / 2} ${size / 2})` }));
+    return svg;
+  }
   async function renderHome(v) {
-    const hour = new Date().getHours(), greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-    const name = (ME && ME.name) || '';
-    v.replaceChildren(h('div', { class: 'page fade' },
-      h('div', { class: 'hero' }, h('h2', {}, `${greet}${name ? ', ' + name : ''}`), h('p', {}, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · Curio on the web')),
-      h('div', { class: 'grid', id: 'homegrid' }, h('div', { class: 'card' }, h('p', {}, 'Loading…')))));
-    const grid = $('#homegrid', v);
-    const [f, docs, tk] = await Promise.all([fin('overview').catch(e => ({ err: e.message })), pagesList().catch(() => []),
-      post('/api/tracker', { op: 'home', args: {} }).then(r => r.data).catch(() => null)]);
-    grid.replaceChildren();
-    if (tk && !tk.empty) {                                         // 10.81: today from the Tracker first
-      const t12 = (x) => { if (!x) return ''; let [a, b] = x.split(':').map(Number); const ap = a < 12 ? 'AM' : 'PM'; return `${a % 12 || 12}:${String(b).padStart(2, '0')} ${ap}`; };
-      const left = tk.total - tk.done, next = (tk.timeline || []).filter(x => x.state === 'upcoming' && x.time && x.kind !== 'sleep').slice(0, 4);
-      grid.append(h('a', { class: 'card', href: '#/tracker', style: 'text-decoration:none' }, h('h3', {}, 'Today'),
-        h('div', { class: 'big' }, left ? `${left} left` : 'All done ✓'), h('p', {}, `${tk.done} of ${tk.total} done`),
-        next.length ? h('div', { class: 'links', style: 'margin-top:8px' }, next.map(x => h('span', { style: 'display:flex;gap:8px;font-size:13px;padding:3px 0' }, h('span', { class: 'faint', style: 'min-width:64px' }, t12(x.time)), x.title))) : null));
-      const sl = tk.sleep, q = (tk.quit || [])[0];
-      if (sl || q) grid.append(h('a', { class: 'card', href: '#/tracker', style: 'text-decoration:none' }, h('h3', {}, 'You'),
-        sl ? h('div', {}, h('div', { class: 'faint' }, 'Last night'), h('div', { class: 'big', style: `font-size:22px;color:${sl.color}` }, `${Math.floor(sl.minutes / 60)}h ${sl.minutes % 60}m`)) : null,
-        q ? h('div', { style: 'margin-top:10px' }, h('div', { class: 'faint' }, q.name), h('div', { class: 'big', style: 'font-size:22px' }, `${q.days} days`), h('p', {}, `best ${q.best}`)) : null));
+    if (!v.firstChild) { try { HOME = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { HOME = null; } }
+    drawHome(v);
+    if (HOME_BUSY) return; HOME_BUSY = true;
+    try { HOME = await home('summary'); try { localStorage.setItem(HKEY, JSON.stringify(HOME)); } catch (e) { /* full */ } drawHome(v); }
+    catch (e) { if (!HOME) v.replaceChildren(h('div', { class: 'page fade' }, h('div', { class: 'card' }, h('h3', {}, 'Home'), h('p', {}, e.message)))); else toast(e.message); }
+    HOME_BUSY = false;
+  }
+  function brief(d) {
+    // "answer before they ask" — one sentence that says how the day stands
+    const parts = [];
+    const t = d.today; if (t && !t.empty) {
+      const left = t.total - t.done, next = (t.timeline || []).find(x => x.state === 'upcoming' && x.time && x.kind !== 'sleep');
+      parts.push(left ? `${left} thing${left > 1 ? 's' : ''} left today` + (next ? ` — next: ${next.title} at ${t12(next.time)}` : '') : 'Everything for today is done ✓');
     }
-    if (f.err) grid.append(h('div', { class: 'card' }, h('h3', {}, 'Finance'), h('p', {}, f.err)));
-    else if (f.empty) grid.append(h('div', { class: 'card' }, h('h3', {}, 'Finance'), h('p', {}, 'No accounts yet.'),
-      h('div', { class: 'row', style: 'margin-top:14px' }, h('a', { class: 'btn primary', href: '#/settings' }, ic('upload'), 'Import from desktop'), h('a', { class: 'btn', href: '#/finance' }, 'Open Finance'))));
-    else {
-      const b = f.meta.base;
-      grid.append(h('a', { class: 'card', href: '#/finance', style: 'text-decoration:none' }, h('h3', {}, 'Balance'), h('div', { class: 'big' }, f.meta.settings && f.meta.settings.hide_total === '0' ? money(f.net.accounts, b) : '••••••'),
-        h('p', {}, `${f.meta.accounts.filter(a => !a.archived).length} accounts`)));
-      grid.append(h('a', { class: 'card', href: '#/finance', style: 'text-decoration:none' }, h('h3', {}, 'This month'),
-        h('div', { class: 'row', style: 'gap:22px;margin-top:6px' },
-          h('div', {}, h('div', { class: 'faint' }, 'Money in'), h('div', { class: 'big', style: 'color:var(--income);font-size:22px' }, money(f.month.income, b))),
-          h('div', {}, h('div', { class: 'faint' }, 'Spent'), h('div', { class: 'big', style: 'color:var(--expense);font-size:22px' }, money(f.month.expense, b)))),
-        f.due.length ? h('p', { style: 'margin-top:8px' }, `${f.due.length} subscription charge(s) due`) : null));
+    const m = d.money; if (m && !m.empty) {
+      if (m.today) parts.push(`${rs(m.today)} spent today`);
+      const diff = m.month.expense - m.last_same.expense;
+      if (m.last_same.expense) parts.push(`${rs(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} spent than last month by this date`);
     }
-    const recent = docs.filter(d => !d.isArchived).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 6);
-    grid.append(h('div', { class: 'card' }, h('h3', {}, 'Recent pages'),
-      recent.length ? h('div', { class: 'links' }, recent.map(d => h('a', { href: '#/pages', onclick: () => openPage(d.id) }, h('span', {}, d.icon || '📄'), d.title || 'Untitled')))
-        : h('p', {}, 'No pages yet.'), h('div', { class: 'row', style: 'margin-top:12px' }, h('a', { class: 'btn', href: '#/pages' }, ic('page'), 'Open Docs'))));
+    const n = (d.bank || []).length; if (n) parts.push(`${n} bank payment${n > 1 ? 's' : ''} need${n > 1 ? '' : 's'} a word from you`);
+    return parts.join(' · ') || 'Your day at a glance.';
+  }
+  function drawHome(v) {
+    const hour = new Date().getHours(), greet = hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night';
+    const name = ((ME && ME.name) || '').split(' ')[0];
+    const d = HOME;
+    const head = h('div', { class: 'dhead' },
+      h('div', {}, h('h1', {}, `${greet}${name ? ', ' + name : ''}`), h('p', { class: 'sub' }, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (d ? ' · ' + brief(d) : ''))),
+      h('div', { class: 'dacts' },
+        h('button', { class: 'btn', onclick: () => quickTask(v) }, ic('plus'), 'Task'),
+        h('button', { class: 'btn', onclick: () => quickMoney(v) }, ic('plus'), 'Money'),
+        h('a', { class: 'btn primary', href: '#/tracker' }, ic('check'), 'Open Tracker')));
+    if (!d) { v.replaceChildren(h('div', { class: 'page fade dash' }, head, h('div', { class: 'dgrid' }, h('div', { class: 'card dskel' }), h('div', { class: 'card dskel' }), h('div', { class: 'card dskel' })))); return; }
+    const cards = [todayCard(d, v), moneyCard(d, v), needsCard(d, v), weekCard(d), recentMoneyCard(d), docsCard(d, (d.bank || []).length)].filter(Boolean);
+    const foot = h('p', { class: 'faint dfoot' }, `Updated ${ago(d.at)}` + (d.wa && d.wa.on ? (d.wa.free_until * 1000 > Date.now() ? ` · WhatsApp can message you until ${new Date(d.wa.free_until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ' · WhatsApp: send the bot a message so it can write to you again') : ''),
+      Object.keys(d.errors || {}).length ? ` · not loaded: ${Object.keys(d.errors).join(', ')}` : '');
+    v.replaceChildren(h('div', { class: 'page fade dash' }, head, h('div', { class: 'dgrid' }, cards), foot));
+  }
+  function todayCard(d, v) {
+    const t = d.today; if (!t) return null;
+    if (t.empty) return h('a', { class: 'card dtoday', href: '#/tracker' }, h('h3', {}, 'Today'), h('p', {}, 'Nothing planned yet — open the Tracker to add tasks and check-ins.'));
+    const items = (t.timeline || []).filter(x => (x.kind === 'task' || x.kind === 'habit'));
+    const open = items.filter(x => x.state !== 'done'), done = items.filter(x => x.state === 'done');
+    const row = (x) => h('label', { class: 'drow' + (x.state === 'done' ? ' done' : x.state === 'late' ? ' late' : '') },
+      h('input', { type: 'checkbox', checked: x.state === 'done', onchange: async (e) => {
+        try { await home('quick', { kind: 'done', what: x.kind, id: x.ref, on: e.target.checked }); x.state = e.target.checked ? 'done' : 'upcoming'; t.done += e.target.checked ? 1 : -1; drawHome(v); refreshSoon(v); }
+        catch (err) { toast(err.message); e.target.checked = !e.target.checked; } } }),
+      h('span', { class: 'dtime' }, x.time ? t12(x.time) : ''), h('span', { class: 'dtitle' }, x.title), h('span', { class: 'dtag', style: `--c:${x.color || 'var(--muted)'}` }, x.tag));
+    const left = t.total - t.done;
+    return h('div', { class: 'card dtoday' },
+      h('div', { class: 'dtop' },
+        h('div', { class: 'dring' }, ring(t.done, t.total), h('div', { class: 'dringtxt' }, h('b', {}, `${t.done}/${t.total}`), h('span', {}, 'done'))),
+        h('div', {}, h('h3', {}, 'Today'), h('div', { class: 'big' }, left ? `${left} left` : 'All done ✓'),
+          t.overdue && t.overdue.length ? h('a', { class: 'dwarn', href: '#/tracker' }, ic('alert'), `${t.overdue.length} older task${t.overdue.length > 1 ? 's' : ''} still open — move or finish them`) : null)),
+      (t.top3 || []).length ? h('div', { class: 'dtop3' }, h('div', { class: 'faint' }, 'Top 3'), (t.top3 || []).map(x => h('div', { class: 'dpill' + (x.done ? ' done' : '') }, x.title))) : null,
+      h('div', { class: 'dlist' }, open.slice(0, 9).map(row), done.length ? h('details', { class: 'ddone' }, h('summary', {}, `${done.length} done`), done.map(row)) : null,
+        open.length > 9 ? h('a', { class: 'faint', href: '#/tracker' }, `+ ${open.length - 9} more in the Tracker`) : null));
+  }
+  function moneyCard(d, v) {
+    const m = d.money; if (!m) return null;
+    if (m.empty) return h('a', { class: 'card', href: '#/finance' }, h('h3', {}, 'Money'), h('p', {}, 'No accounts yet — open Finance.'));
+    const diff = m.month.expense - m.last_same.expense, up = diff > 0;
+    const eye = h('button', { class: 'btn ghost dicon', title: m.hide ? 'Show the total' : 'Hide the total', onclick: async (e) => {
+      e.preventDefault(); m.hide = !m.hide; drawHome(v);
+      try { await fin('settings_set', { hide_total: m.hide ? '1' : '0' }); } catch (err) { toast(err.message); } } }, ic(m.hide ? 'eye' : 'eyeoff'));
+    return h('div', { class: 'card dmoney' },
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Money this month'), h('a', { class: 'faint', href: '#/finance' }, 'Finance →')),
+      h('div', { class: 'big', style: 'color:var(--expense)' }, rs(m.month.expense)), h('p', {}, 'spent so far'),
+      m.last_same.expense ? h('div', { class: 'dchip ' + (up ? 'bad' : 'good') }, `${up ? '▲' : '▼'} ${rs(Math.abs(diff))} ${up ? 'more' : 'less'} than last month by the ${m.day}${['th', 'st', 'nd', 'rd'][(m.day % 10 < 4 && Math.floor(m.day / 10) !== 1) ? m.day % 10 : 0]}`) : null,
+      h('div', { class: 'dstats' },
+        h('div', {}, h('span', { class: 'faint' }, 'Today'), h('b', {}, rs(m.today))),
+        h('div', {}, h('span', { class: 'faint' }, 'Money in'), h('b', { style: 'color:var(--income)' }, rs(m.month.income))),
+        h('div', {}, h('span', { class: 'faint' }, 'Total'), h('b', { class: 'dtotal' }, m.hide ? '••••••' : rs(m.total), eye))),
+      (m.upcoming || []).length ? h('div', { class: 'dup' }, h('div', { class: 'faint' }, 'Due in the next 7 days'),
+        m.upcoming.map(u => h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', {}, u.name), h('span', { class: 'faint' }, new Date(u.date + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }) + ' · ' + rs(u.cost, u.currency))))) : null);
+  }
+  function needsCard(d, v) {
+    const items = d.bank || []; if (!items.length) return null;
+    const cats = ((d.money && d.money.categories) || []);
+    const row = (x) => {
+      if (x.status !== 'ask' || !x.tx) return h('div', { class: 'dneed' }, h('div', {}, h('b', {}, `${x.bank} ${x.dir === 'out' ? '−' : '+'}${Number(x.amount).toLocaleString('en-US')}`), h('div', { class: 'faint' }, x.status === 'waiting' ? 'Your own transfer — waiting for the other bank’s email' : 'Your own transfer — which account did it go to? Answer on WhatsApp or add it in Finance')));
+      const sel = h('select', { class: 'inp' }, h('option', { value: '' }, 'Category…'), cats.filter(c => c.kind === (x.dir === 'out' ? 'expense' : 'income')).map(c => h('option', { value: c.name }, c.name)));
+      const name = h('input', { class: 'inp', value: x.party || '', placeholder: 'Name' });
+      const ok = h('button', { class: 'btn primary', onclick: async () => {
+        if (!sel.value) { toast('Pick a category'); return; }
+        ok.disabled = true;
+        try { await home('confirm', { tx: x.tx, category: sel.value, title: name.value }); d.bank = d.bank.filter(y => y !== x); drawHome(v); toast('Saved — next time this one is filled in by itself'); refreshSoon(v); }
+        catch (e) { toast(e.message); ok.disabled = false; } } }, 'OK');
+      return h('div', { class: 'dneed' },
+        h('div', {}, h('b', { style: `color:var(--${x.dir === 'out' ? 'expense' : 'income'})` }, `${x.dir === 'out' ? '−' : '+'}${Number(x.amount).toLocaleString('en-US')}`), ' ', h('span', {}, x.bank), h('div', { class: 'faint' }, (x.at || '').replace('T', ' '))),
+        h('div', { class: 'dform' }, name, sel, ok));
+    };
+    return h('div', { class: 'card dneeds' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Needs you'), h('span', { class: 'pill warn' }, items.length)),
+      h('p', { style: 'margin-bottom:8px' }, 'Payments read from your bank emails. Give each a category once — Curio remembers the shop.'), items.map(row));
+  }
+  function weekCard(d) {
+    const t = d.today; if (!t || t.empty) return null;
+    const days = (t.strip || []).map(x => { const dt = new Date(x.day + 'T00:00'); const f = x.total ? x.done / x.total : 0;
+      return h('div', { class: 'dday' + (x.day === (t.strip[t.strip.length - 1] || {}).day ? ' now' : '') }, ring(x.done, x.total, 34), h('span', {}, dt.toLocaleDateString('en-GB', { weekday: 'narrow' })), h('i', { title: `${x.done} of ${x.total}` }, Math.round(f * 100) + '%')); });
+    const sl = t.sleep, q = (t.quit || [])[0], goal = t.sleep_goal || 450;
+    return h('a', { class: 'card dweek', href: '#/tracker' }, h('h3', {}, 'Your week'), h('div', { class: 'ddays' }, days),
+      h('div', { class: 'dstats' },
+        sl ? h('div', {}, h('span', { class: 'faint' }, 'Last night'), h('b', { style: `color:${sl.color || 'inherit'}` }, hm(sl.minutes)),
+          h('span', { class: 'faint' }, sl.minutes >= goal ? 'goal met' : `${hm(goal - sl.minutes)} under goal`)) : null,
+        q ? h('div', {}, h('span', { class: 'faint' }, q.name), h('b', {}, `${q.days}-day streak`), h('span', { class: 'faint' }, `best ${q.best}`)) : null));
+  }
+  function recentMoneyCard(d) {
+    const m = d.money; if (!m || m.empty || !(m.recent || []).length) return null;
+    return h('a', { class: 'card drecent', href: '#/finance' }, h('h3', {}, 'Latest money'),
+      m.recent.map(r => h('div', { class: 'drow2' }, h('span', { class: 'faint' }, new Date(r.date + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })),
+        h('span', { class: 'dtitle' }, r.title || r.category || (r.kind === 'income' ? 'Income' : 'Expense')),
+        h('b', { style: `color:var(--${r.kind === 'income' ? 'income' : 'expense'})` }, (r.kind === 'income' ? '+' : '−') + rs(r.amount, r.currency)))));
+  }
+  function docsCard(d, wide) {
+    const docs = d.docs || []; if (!docs.length) return null;
+    return h('div', { class: 'card ddocs' + (wide ? ' wide' : '') }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Recent pages'), h('a', { class: 'faint', href: '#/pages' }, 'Docs →')),
+      h('div', { class: 'links' }, docs.map(x => h('a', { href: '#/pages', onclick: () => openPage(x.id) }, h('span', {}, x.icon || '📄'), x.title))));
+  }
+  let _soon = null;
+  function refreshSoon(v) { clearTimeout(_soon); _soon = setTimeout(() => renderHome(v), 1500); }
+  function dialog(title, body, onOk) {
+    const dlg = h('dialog', { class: 'ddlg' }, h('form', { method: 'dialog' }, h('h3', {}, title), body,
+      h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:14px;gap:8px' }, h('button', { class: 'btn', value: 'cancel', formnovalidate: true }, 'Cancel'), h('button', { class: 'btn primary', value: 'ok' }, 'Save'))));
+    document.body.append(dlg);
+    dlg.addEventListener('close', async () => { if (dlg.returnValue === 'ok') { try { await onOk(); } catch (e) { toast(e.message); } } dlg.remove(); });
+    dlg.showModal(); const f = dlg.querySelector('input'); if (f) f.focus();
+  }
+  function quickTask(v) {
+    const title = h('input', { class: 'inp', placeholder: 'What to do', required: true }), day = h('input', { class: 'inp', type: 'date', value: new Date().toLocaleDateString('en-CA') }), time = h('input', { class: 'inp', type: 'time' });
+    dialog('New task', h('div', { class: 'dfields' }, title, h('div', { class: 'row', style: 'gap:8px' }, day, time)), async () => {
+      if (!title.value.trim()) return; await home('quick', { kind: 'task', title: title.value, day: day.value, time: time.value || null }); toast('Task added'); refreshSoon(v); });
+  }
+  function quickMoney(v) {
+    const m = (HOME && HOME.money) || {};
+    if (!m.accounts) { location.hash = '#/finance'; return; }
+    const kind = h('select', { class: 'inp' }, h('option', { value: 'expense' }, 'Spent'), h('option', { value: 'income' }, 'Got money'));
+    const amount = h('input', { class: 'inp', inputmode: 'decimal', placeholder: 'Amount', required: true }), title = h('input', { class: 'inp', placeholder: 'What for' });
+    const acc = h('select', { class: 'inp' }, m.accounts.map(a => h('option', { value: a.id }, a.name)));
+    const cat = h('select', { class: 'inp' });
+    const fill = () => cat.replaceChildren(h('option', { value: '' }, 'Category…'), (m.categories || []).filter(c => c.kind === kind.value).map(c => h('option', { value: c.id }, c.name)));
+    kind.addEventListener('change', fill); fill();
+    dialog('New money entry', h('div', { class: 'dfields' }, h('div', { class: 'row', style: 'gap:8px' }, kind, amount), title, h('div', { class: 'row', style: 'gap:8px' }, acc, cat)), async () => {
+      if (!amount.value.trim()) return;
+      await home('quick', { kind: kind.value, amount: amount.value, title: title.value, account: acc.value, category: cat.value || null }); toast('Saved in Finance'); refreshSoon(v); });
   }
   async function pagesList() {
     const r = await fetch('/api/pages/rpc', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Curio': '1' }, body: JSON.stringify({ o: 'curio', m: 'list', a: [] }) });
