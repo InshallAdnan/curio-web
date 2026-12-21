@@ -107,6 +107,14 @@ def app(env, start):
             try: return send('200 OK', {'ok': True, 'data': desktop.key_call(b.get('op'), b.get('args') or {})})
             except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
 
+        if path == '/bank/hook':
+            # 10.85: bank alert emails from the Apps Script in the user's own Gmail (signed with its Google identity token)
+            import bank
+            if r.method != 'POST': return send('405 Method Not Allowed', {'error': 'POST only'})
+            auth_h = env.get('HTTP_AUTHORIZATION') or ''
+            if not bank.check_identity(auth_h[7:] if auth_h.lower().startswith('bearer ') else ''): return send('403 Forbidden', {'error': 'not the Google account saved in Curio'})
+            try: return send('200 OK', bank.hook(r.json()))
+            except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e)})
         if path == '/wa/hook':
             # 10.71: Meta's WhatsApp Cloud API webhook (checked with the app secret)
             import wa
@@ -127,6 +135,9 @@ def app(env, start):
                 import wa; out['whatsapp'] = wa.tick()
                 if out.get('items'): out['wa_reminders'] = wa.remind(out['items'])        # 10.71
             except Exception as e: out['whatsapp'] = {'error': str(e)[:200]}
+            try:                                                      # 10.85: bank emails → WhatsApp questions
+                import bank; out['bank'] = bank.tick()
+            except Exception as e: out['bank'] = {'error': str(e)[:200]}
             return send('200 OK', out)
 
         # ── signed in only ──
@@ -168,6 +179,11 @@ def app(env, start):
             import fin
             b = r.json()
             try: return send('200 OK', {'ok': True, 'data': fin.call(b.get('op'), b.get('args') or {})})
+            except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
+        if path == '/bank':
+            import bank
+            b = r.json()
+            try: return send('200 OK', {'ok': True, 'data': bank.call(b.get('op'), b.get('args') or {})})
             except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
         if path == '/cal':
             import cal

@@ -762,7 +762,41 @@
         btn('Download finance.db (for the desktop app)', '', async () => { const b = await api('export_db'); const s3 = atob(b), u = new Uint8Array(s3.length); for (let i = 0; i < s3.length; i++) u[i] = s3.charCodeAt(i); dl('finance.db', new Blob([u])); })),
       h('div', { class: 'faint', style: { marginTop: '10px' } }, 'The whole desktop file can be brought in once from Curio › Settings › Import.'));
     el.append(h('div', { class: 'g g2 rise' }, h('div', { class: 'g' }, rates, habits), h('div', { class: 'g' }, cats, data)));
+    try { el.append(h('div', { class: 'rise', style: { marginTop: '14px' } }, await bankCard())); } catch (x) { console.log('bank', x); }
     return el;
+  }
+
+  // ══════════════ Bank emails (10.85) — Gmail → Finance ══════════════
+  async function bankApi(op, args = {}) {
+    const r = await fetch('/api/bank', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Curio': '1' }, body: JSON.stringify({ op, args }) });
+    const j = await r.json(); if (j.error) throw new Error(j.error); return j.data;
+  }
+  const BANK_NAMES = { meezan: 'Meezan', nayapay: 'NayaPay', ubl: 'UBL', easypaisa: 'Easypaisa', jazzcash: 'JazzCash', sadapay: 'SadaPay', hbl: 'HBL', upaisa: 'Upaisa' };
+  const BANK_STATUS = { ask: ['Asked on WhatsApp', '#E0A100'], known: ['Booked (known shop)', '#1F7A5C'], confirmed: ['Confirmed', '#1F7A5C'], transfer: ['Own transfer booked', '#2F6FDE'],
+    linked: ['Already in Finance', '#6B7280'], ignored: ['Not a payment', '#9CA3AF'], hold: ['Waiting a few minutes', '#E0A100'], waiting: ['Own transfer — waiting', '#E0A100'], asked_tf: ['Asked: which account?', '#E0A100'], error: ['Problem', '#D4533B'] };
+  async function bankCard() {
+    const d = await bankApi('status');
+    const last = d.last_hook ? new Date(d.last_hook * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'nothing yet';
+    const accSel = (b) => h('select', { style: { maxWidth: '190px' }, onchange: async (e) => { const m = Object.assign({}, d.accounts); m[b] = e.target.value; await bankApi('set', { accounts: m }); toast('Saved'); } },
+      d.all_accounts.map(a => h('option', { value: a.id, selected: a.id === d.accounts[b] })), h('option', { value: '', selected: !d.accounts[b] }, '— none —'));
+    // option texts
+    const rowsAcc = ['meezan', 'nayapay', 'ubl', 'easypaisa', 'jazzcash'].map(b => { const s = accSel(b); [...s.options].forEach(o => { const a = d.all_accounts.find(x => String(x.id) === o.value); if (a) o.textContent = a.name; }); return h('div', { class: 'li' }, h('div', { class: 'm' }, BANK_NAMES[b]), s); });
+    const recent = d.recent.length ? d.recent.slice(0, 40).map(r => { const st = BANK_STATUS[r.status] || [r.status, '#6B7280'];
+      return h('div', { class: 'li', title: r.info || r.subject || '' },
+        h('div', { class: 'm' }, h('div', { class: 't' }, (r.party || r.subject || '').slice(0, 60)), h('div', { class: 'faint' }, (r.at || '').replace('T', ' ') + ' · ' + (BANK_NAMES[r.bank] || r.bank || ''))),
+        r.amount ? h('b', { class: r.dir === 'in' ? 'income' : 'expense', style: { marginRight: '10px' } }, (r.dir === 'in' ? '+' : '−') + (+r.amount).toLocaleString('en-US', { maximumFractionDigits: 2 })) : null,
+        h('span', { class: 'catpill', style: { color: st[1] } }, dot(st[1], 7), st[0])); }) : h('p', { class: 'muted' }, 'No bank email has come in yet.');
+    const rules = Object.entries(d.rules || {});
+    return card('🏦 Bank emails → Finance', null,
+      h('p', { class: 'muted', style: { marginTop: 0 } }, 'Bank alert emails from your Gmail come here by themselves (an Apps Script in your Google account checks every minute). ' +
+        'Payments are booked at once and marked “not confirmed”; your own transfers become one transfer; anything you already wrote is not booked again. Unknown ones are asked on WhatsApp.'),
+      h('div', { class: 'g g2' },
+        h('div', {}, h('div', { class: 'faint', style: { fontWeight: 650, margin: '4px 0' } }, 'Which Finance account each bank is'), rowsAcc,
+          h('div', { class: 'li' }, h('div', { class: 'm' }, 'Ask on WhatsApp what a payment was for'), h('input', { type: 'checkbox', checked: d.ask, style: { width: '18px', height: '18px', accentColor: 'var(--accent)' }, onchange: (e) => bankApi('set', { ask: e.target.checked }).then(() => toast('Saved')) })),
+          h('div', { class: 'faint', style: { marginTop: '8px' } }, `Google account: ${d.email || 'not set'} · last email: ${last}`),
+          rules.length ? h('div', {}, h('div', { class: 'faint', style: { fontWeight: 650, margin: '12px 0 4px' } }, 'Shops it has learned (click to forget)'),
+            h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px' } }, rules.map(([k, v]) => h('span', { class: 'catpill', style: { cursor: 'pointer' }, title: 'Forget', onclick: async () => { await bankApi('set', { forget_rule: k }); toast('Forgotten'); await reload(); } }, `${k} → ${v.category}`)))) : null),
+        h('div', {}, h('div', { class: 'faint', style: { fontWeight: 650, margin: '4px 0' } }, 'Latest bank emails'), h('div', { style: { maxHeight: '420px', overflow: 'auto' } }, recent))));
   }
 
   const VIEWS = { overview: vOverview, loans: vLoans, transactions: vTransactions, transfers: vTransfers, accounts: vAccounts, goals: vGoals, subscriptions: vSubs, assets: vAssets, reports: vReports, settings: vSettings };

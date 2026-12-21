@@ -317,6 +317,10 @@ def _write_ctx(st=None):
     rem = [x for x in (st or {}).get('reminders', []) if time.time() - x['ts'] < 6 * 3600]
     if rem: out.append('Reminders Curio sent on WhatsApp lately (newest last; a short "done"/"yes" usually means the newest one): ' +
                        '; '.join(f"{x['title']} ({x['kind']} id {x['id']}, {datetime.fromtimestamp(x['ts'], PK):%H:%M}{', answered' if x.get('answered') else ''})" for x in rem[-6:]))
+    try:
+        import bank; b = bank.ctx()
+        if b: out.append(b)
+    except Exception: pass
     m = (st or {}).get('last_media')
     if m and time.time() - m['ts'] < 7200: out.append(f"Last picture/file the user sent: {m['name']} ({int((time.time() - m['ts']) / 60)} min ago) — attach it with \"image\": true")
     try:
@@ -345,7 +349,7 @@ def _write_ctx(st=None):
             from finance import ledger
             rows = ledger.list_transactions(con, limit=30)
             o = ['Recent Finance transactions (#id date amount title | category | account): ' + '; '.join(
-                f"#{r['id']} {r['date']} {'+' if r['kind'] == 'income' else '-'}{r['amount']:g} {r['currency']} {r['title'] or ''} | {r['category_name'] or '-'} | {r['account_name']}" for r in rows)]
+                f"#{r['id']} {r['date']} {'+' if r['kind'] == 'income' else '-'}{r['amount'] / 100:g} {r['currency']} {r['title'] or ''} | {r['category_name'] or '-'} | {r['account_name']}" for r in rows)]
             o.append('Accounts: ' + ', '.join(a['name'] for a in ledger.accounts(con, True) if a.get('kind') != 'person'))
             try:
                 from finance import udhaar as UD
@@ -520,10 +524,15 @@ def _apply(adds, st):
                     if x.get('category'):
                         m = [c for c in ledger.categories(con, r['kind']) if c['name'].lower() == str(x['category']).lower()]
                         cat = m[0]['id'] if m else ledger.add_category(con, str(x['category']), r['kind'])
-                    amt = float(x['amount']) if x.get('amount') not in (None, '') else r['amount']
+                    amt = round(float(x['amount']) * 100) if x.get('amount') not in (None, '') else r['amount']   # 10.85: rupees → paisa (was saved 100× too small)
                     ledger.update_transaction(con, tid, x.get('date') or r['date'], acc, r['kind'], amt, r['fee'], x.get('title', r['title']) or '', cat, r['note'], r['attachment'])
+                    try:                                              # 10.85: an entry booked from a bank email → confirmed + learned
+                        import bank
+                        cn = con.execute('SELECT name FROM categories WHERE id=?', (cat,)).fetchone() if cat else None
+                        bank.confirmed(con, tid, cn['name'] if cn else None, x.get('title'))
+                    except Exception as e: print('bank confirm', e, flush=True)
                     n = ledger.transaction(con, tid)
-                    return f"✅ Finance badla: {n['date']} · {n['amount']:g} · {n['title'] or ''}"
+                    return f"✅ Finance badla: {n['date']} · {n['amount'] / 100:,.2f}".rstrip('0').rstrip('.') + f" · {n['title'] or ''}"
                 out.append(fin.run(ed))
             elif k in ('tx_delete', 'task_delete'):
                 st.setdefault('pending_del', []).append({'kind': k, 'id': int(x['id'])})
