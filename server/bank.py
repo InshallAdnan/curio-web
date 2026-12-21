@@ -105,7 +105,9 @@ def parse(sender, subject, body):
     bank = bank_of(sender); sub = subject or ''; txt = re.sub(r'\s+', ' ', body or '')
     both = sub + ' ' + txt; low = both.lower()
     if not bank: return {'ignore': 'not a bank we read'}
-    if re.search(r'log(ged)?[ -]?in|login alert|statement|authori[sz]|failed|limit exceeded|add funds|realization certificate|schedule of charges|otp|one time password', low):
+    # 10.85b: only the subject and the start of the text decide "not a payment" (bank footers mention OTP / login / statements)
+    head = (sub + ' ' + txt[:160]).lower()
+    if re.search(r'log(ged)?[ -]?in|login alert|statement|authori[sz]|failed|declined|limit exceeded|add funds|realization certificate|schedule of charges|\botp\b|one time password', head):
         return {'ignore': 'not a payment'}
     if 'sender:' in low and 'curio' in low: return {'ignore': 'test'}
     out = None
@@ -249,7 +251,11 @@ def _pair(row, recent):
     """the other email about the same own transfer"""
     f, t = _own_ends(row)
     best = None
+    pairs = {}
     for o in recent:
+        if o.get('tf_id'): pairs[o['tf_id']] = pairs.get(o['tf_id'], 0) + 1
+    for o in recent:
+        if o.get('tf_id') and pairs.get(o['tf_id'], 0) >= 2: continue                 # both sides of that transfer are already here
         if o.get('status') not in ('waiting', 'transfer', 'hold', 'asked_tf') or not o.get('amount'): continue
         if o['id'] == row['id'] or o.get('bank') == row['bank'] or abs(o['amount'] - row['amount']) > 1 or _days(o.get('at') or '', row['at']) > 2: continue
         if o.get('dir') == row['dir']: continue
@@ -341,7 +347,7 @@ def hook(body):
     mails = [m for m in (body.get('messages') or []) if isinstance(m, dict) and m.get('id')][:40]
     if not mails: return {'ok': True, 'done': []}
     ids = [str(m['id']) for m in mails]
-    seen = {r['id'] for r in _db([("SELECT id FROM bank_mail WHERE status != 'error' AND id IN (%s)" % ','.join('?' * len(ids)), tuple(ids))])[0].dicts()}
+    seen = {r['id'] for r in _db([("SELECT id FROM bank_mail WHERE status NOT IN ('error','ignored') AND id IN (%s)" % ','.join('?' * len(ids)), tuple(ids))])[0].dicts()}
     new = sorted([m for m in mails if str(m['id']) not in seen], key=lambda m: m.get('date') or '')
     c = cfg(); out = [{'id': i, 'status': 'seen'} for i in seen]
     if not new: return {'ok': True, 'done': out}
@@ -467,7 +473,7 @@ def status(a=None):
         return {b: account_for(con, c, b) for b in ACCOUNT_WORDS}, [{'id': x['id'], 'name': x['name']} for x in ledger.accounts(con, False)]
     m, all_ = fin.run(accs)
     rows = _rows("at >= ?", ((datetime.now(PK) - timedelta(days=30)).strftime('%Y-%m-%d'),))
-    return {'email': c.get('email') or '', 'ask': c.get('ask', True), 'last_hook': c.get('last_hook'), 'accounts': m, 'all_accounts': all_,
+    return {'email': c.get('email') or '', 'ids': [r['id'] for r in rows[-60:]][::-1], 'ask': c.get('ask', True), 'last_hook': c.get('last_hook'), 'accounts': m, 'all_accounts': all_,
             'rules': c.get('rules'), 'recent': [{k: r.get(k) for k in ('at', 'bank', 'subject', 'dir', 'amount', 'party', 'status', 'tx_id', 'tf_id', 'info')} for r in rows[-60:]][::-1]}
 
 
@@ -481,6 +487,10 @@ def call(op, a):
         if isinstance(a.get('accounts'), dict): c['accounts'] = {k: int(v) for k, v in a['accounts'].items() if v}
         if 'forget_rule' in a: c['rules'].pop(str(a['forget_rule']), None)
         set_cfg(c); return status()
+    if op == 'redo':                                                        # read these emails again on the next send (only Curio's own log row; Finance is untouched)
+        ids = [str(x) for x in a.get('ids') or []][:50]
+        if ids: _db([('DELETE FROM bank_mail WHERE id IN (%s) AND tx_id IS NULL' % ','.join('?' * len(ids)), tuple(ids))])
+        return len(ids)
     if op == 'test':                                                        # read an email without saving anything
         return parse(a.get('from'), a.get('subject'), a.get('body'))
     raise ValueError('unknown op')
