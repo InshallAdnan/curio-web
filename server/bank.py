@@ -250,8 +250,9 @@ def _pair(row, recent):
     f, t = _own_ends(row)
     best = None
     for o in recent:
-        if o['id'] == row['id'] or o['bank'] == row['bank'] or abs((o['amount'] or 0) - row['amount']) > 1 or _days(o['at'], row['at']) > 2: continue
-        if o['dir'] == row['dir'] or o['status'] not in ('waiting', 'transfer', 'hold', 'asked_tf'): continue
+        if o.get('status') not in ('waiting', 'transfer', 'hold', 'asked_tf') or not o.get('amount'): continue
+        if o['id'] == row['id'] or o.get('bank') == row['bank'] or abs(o['amount'] - row['amount']) > 1 or _days(o.get('at') or '', row['at']) > 2: continue
+        if o.get('dir') == row['dir']: continue
         of, ot = _own_ends(o) if o['own'] else (o['acc_id'], None)
         if (f and of and f != of) or (t and ot and t != ot): continue
         if o['status'] == 'hold' and o['acc_id'] != f: continue
@@ -304,7 +305,7 @@ def record(con, c, mail, recent):
 def _pair_hold(row, recent):
     """a receipt ("money transfer of Rs X") whose own-transfer was already booked from the other bank's email"""
     for o in recent:
-        if not o.get('own') or not o.get('tf_id') or o['bank'] == row['bank'] or abs((o['amount'] or 0) - row['amount']) > 1 or _days(o['at'], row['at']) > 2: continue
+        if not o.get('own') or not o.get('tf_id') or not o.get('amount') or o.get('bank') == row['bank'] or abs(o['amount'] - row['amount']) > 1 or _days(o.get('at') or '', row['at']) > 2: continue
         if _own_ends(o)[0] == row['acc_id'] or (o['status'] == 'transfer' and o.get('other_id') == row['acc_id'] and o['dir'] == 'in'): return o
     return None
 
@@ -340,7 +341,7 @@ def hook(body):
     mails = [m for m in (body.get('messages') or []) if isinstance(m, dict) and m.get('id')][:40]
     if not mails: return {'ok': True, 'done': []}
     ids = [str(m['id']) for m in mails]
-    seen = {r['id'] for r in _db([('SELECT id FROM bank_mail WHERE id IN (%s)' % ','.join('?' * len(ids)), tuple(ids))])[0].dicts()}
+    seen = {r['id'] for r in _db([("SELECT id FROM bank_mail WHERE status != 'error' AND id IN (%s)" % ','.join('?' * len(ids)), tuple(ids))])[0].dicts()}
     new = sorted([m for m in mails if str(m['id']) not in seen], key=lambda m: m.get('date') or '')
     c = cfg(); out = [{'id': i, 'status': 'seen'} for i in seen]
     if not new: return {'ok': True, 'done': out}
