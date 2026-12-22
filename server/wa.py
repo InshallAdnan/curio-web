@@ -943,7 +943,13 @@ def set_photo(a):
     return _g('GET', f"/{c['phone_id']}/whatsapp_business_profile?fields=about,profile_picture_url", c['token'])
 
 
-OPS = {'set_photo': set_photo, 'set_groq': set_groq, 'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'subscribe': subscribe, 'forget_cloud': forget_cloud}
+def test_remind(a):
+    """10.88: send a few reminders now (signed-in only) — to see how the AI words them"""
+    items = [(str(x[0])[:200], str(x[1] or '')[:200], str(x[2]), x[3]) for x in (a.get('items') or [])[:5]]
+    return {'sent': remind(items)}
+
+
+OPS = {'test_remind': test_remind, 'set_photo': set_photo, 'set_groq': set_groq, 'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'subscribe': subscribe, 'forget_cloud': forget_cloud}
 
 
 def call(op, args):
