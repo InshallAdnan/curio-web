@@ -181,7 +181,7 @@
       const diff = m.month.expense - m.last_same.expense;
       if (m.last_same.expense) parts.push(`${rs(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} spent than last month by this date`);
     }
-    const n = (d.bank || []).length; if (n) parts.push(`${n} bank payment${n > 1 ? 's' : ''} need${n > 1 ? '' : 's'} a word from you`);
+    const n = (d.bank || []).length; if (n) parts.push(`${n} bank email${n > 1 ? 's' : ''} waiting for your OK`);
     return parts.join(' · ') || 'Your day at a glance.';
   }
   function drawHome(v) {
@@ -239,23 +239,36 @@
         m.upcoming.map(u => h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', {}, u.name), h('span', { class: 'faint' }, new Date(u.date + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }) + ' · ' + rs(u.cost, u.currency))))) : null);
   }
   function needsCard(d, v) {
+    // 10.87: money read from bank emails is NOT recorded until he answers here or on WhatsApp
     const items = d.bank || []; if (!items.length) return null;
-    const cats = ((d.money && d.money.categories) || []);
+    const cats = ((d.money && d.money.categories) || []); const accs = ((d.money && d.money.accounts) || []);
     const row = (x) => {
-      if (x.status !== 'ask' || !x.tx) return h('div', { class: 'dneed' }, h('div', {}, h('b', {}, `${x.bank} ${x.dir === 'out' ? '−' : '+'}${Number(x.amount).toLocaleString('en-US')}`), h('div', { class: 'faint' }, x.status === 'waiting' ? 'Your own transfer — waiting for the other bank’s email' : 'Your own transfer — which account did it go to? Answer on WhatsApp or add it in Finance')));
-      const sel = h('select', { class: 'inp' }, h('option', { value: '' }, 'Category…'), cats.filter(c => c.kind === (x.dir === 'out' ? 'expense' : 'income')).map(c => h('option', { value: c.name }, c.name)));
-      const name = h('input', { class: 'inp', value: x.party || '', placeholder: 'Name' });
+      const kind = x.dir === 'out' ? 'expense' : 'income';
+      const g = x.sugg || {};
+      const sel = h('select', { class: 'inp' },
+        (g.as === 'expense' || g.as === 'income') && !g.category ? h('option', { value: '' }, 'What was it…') : h('option', { value: 'ok' }, 'Yes — ' + x.guess),
+        h('optgroup', { label: kind === 'expense' ? 'Expense' : 'Income' }, cats.filter(c => c.kind === kind).map(c => h('option', { value: 'cat:' + c.name }, c.name))),
+        h('optgroup', { label: x.dir === 'out' ? 'Own transfer to' : 'Own transfer from' }, accs.map(a => h('option', { value: 'tf:' + a.id }, a.name))),
+        h('option', { value: 'reversal' }, 'Refund / reversal — don’t record'),
+        h('option', { value: 'ignore' }, 'Don’t record'));
+      const name = h('input', { class: 'inp', value: g.title || x.party || '', placeholder: 'Name' });
       const ok = h('button', { class: 'btn primary', onclick: async () => {
-        if (!sel.value) { toast('Pick a category'); return; }
+        const val = sel.value; const a = { n: x.n };
+        if (val === 'ok') { a.as = 'ok'; if (name.value && name.value !== (g.title || x.party)) a.title = name.value; }
+        else if (val.startsWith('cat:')) Object.assign(a, { as: kind, category: val.slice(4), title: name.value });
+        else if (val.startsWith('tf:')) Object.assign(a, { as: 'transfer', [x.dir === 'out' ? 'to' : 'from']: val.slice(3) });
+        else a.as = val;
+        if (!val) { toast('Pick what it was'); return; }
         ok.disabled = true;
-        try { await home('confirm', { tx: x.tx, category: sel.value, title: name.value }); d.bank = d.bank.filter(y => y !== x); drawHome(v); toast('Saved — next time this one is filled in by itself'); refreshSoon(v); }
+        try { const r = await home('confirm', a); d.bank = d.bank.filter(y => y !== x); drawHome(v); toast(String(r || 'Done').split('\n')[0].replace(/^[^ ]+ /, '')); refreshSoon(v); }
         catch (e) { toast(e.message); ok.disabled = false; } } }, 'OK');
       return h('div', { class: 'dneed' },
-        h('div', {}, h('b', { style: `color:var(--${x.dir === 'out' ? 'expense' : 'income'})` }, `${x.dir === 'out' ? '−' : '+'}${Number(x.amount).toLocaleString('en-US')}`), ' ', h('span', {}, x.bank), h('div', { class: 'faint' }, (x.at || '').replace('T', ' '))),
+        h('div', {}, h('b', { style: `color:var(--${kind})` }, `${x.dir === 'out' ? '−' : '+'}${Number(x.amount).toLocaleString('en-US')}`), ' ', h('span', {}, x.bank + (x.party ? ' · ' + x.party : '')),
+          h('div', { class: 'faint' }, `#${x.n} · ` + (x.at || '').replace('T', ' '))),
         h('div', { class: 'dform' }, name, sel, ok));
     };
     return h('div', { class: 'card dneeds' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Needs you'), h('span', { class: 'pill warn' }, items.length)),
-      h('p', { style: 'margin-bottom:8px' }, 'Payments read from your bank emails. Give each a category once — Curio remembers the shop.'), items.map(row));
+      h('p', { style: 'margin-bottom:8px' }, 'Money from your bank emails. Nothing is recorded until you say what it is — here or on WhatsApp.'), items.map(row));
   }
   function weekCard(d) {
     const t = d.today; if (!t || t.empty) return null;

@@ -1,16 +1,20 @@
-"""Bank alerts → Finance (web 10.85).
+"""Bank alerts → Finance (web 10.85, confirm-first since 10.87).
 
 The user's Gmail (a small Apps Script in his own Google account, every minute) posts new bank alert emails to
 POST /api/bank/hook. The script signs in with its Google identity token; only the Google account saved in Curio
 (bank_cfg.email) is accepted.
 
+10.87 — NOTHING is written to Finance by itself any more. Every money email becomes a numbered question (#12) on
+WhatsApp and on Home › Needs you, with Curio's guess ("Meta Ads → Business?", "your own transfer UBL → NayaPay?",
+"looks like a reversal — skip?"). Only after the user answers (WhatsApp @@BANK line, or the Home card) is anything
+booked. Reasons: reversals, cash handed on for someone else, etc. made automatic entries wrong.
+
 For each email:
   • noise (login alerts, card authorizations, failed payments, statements, promos) → ignored
-  • money between his own accounts ("Inshall UBL-9908", "Inshall EASYPAISA-…", "paid to INSHALL via Raast") → ONE transfer;
-    the second email about the same money is linked to it, never booked twice
-  • something he already typed in Finance himself (same account, amount, ±2 days) → linked, nothing new
-  • anything else → an income / expense, marked "not confirmed" in its note. A known shop (learned from his answers)
-    gets its category at once; an unknown one is asked on WhatsApp ("kis cheez ka tha?").
+  • the second email about the same money (both sides of his own transfer) → 'dup', folded into the first question
+  • something he already typed in Finance himself (same account, amount, ±2 days) → 'linked', only mentioned
+  • a refund / reversal → asked with "skip both?" as the guess
+  • anything else → 'pending' with a guess from his earlier answers (cfg.rules)
 Nothing is ever deleted here. Full account numbers are never stored (the emails only carry masked ones)."""
 import json, re, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
@@ -18,10 +22,10 @@ from datetime import datetime, timedelta, timezone
 import tdb
 
 PK = timezone(timedelta(hours=5))
-NOTE_NEW = '🏦 Auto from bank email · not confirmed'
-NOTE_OK = '🏦 From bank email'
-HOLD_MIN = 15          # an Easypaisa receipt waits this long for the other side (it may be his own transfer)
-WAIT_MIN = 30          # his own transfer with one side unknown: ask after this long
+NOTE_NEW = '🏦 Auto from bank email · not confirmed'   # only on entries made before 10.87
+NOTE_OK = '🏦 From bank email · you confirmed'
+HOLD_MIN = 8           # an Easypaisa receipt waits this long for the other side (it may be his own transfer)
+WAIT_MIN = 8           # his own transfer with one side unknown: ask after this long
 
 # bank → words that point to that bank in a name like "Inshall UBL-9908"
 BANK_WORDS = {'ubl': ['ubl'], 'meezan': ['meezan', 'mbl'], 'nayapay': ['nayapay', 'naya pay'], 'easypaisa': ['easypaisa', 'telenor'],
@@ -46,13 +50,16 @@ def _db(stmts):
     if not _READY[0]:
         r.run([('CREATE TABLE IF NOT EXISTS bank_mail (id TEXT PRIMARY KEY, ts REAL, at TEXT, bank TEXT, subject TEXT, text TEXT, '
                 'dir TEXT, own INTEGER, amount REAL, party TEXT, acc_id INTEGER, other_id INTEGER, status TEXT, tx_id INTEGER, tf_id INTEGER, '
-                'category TEXT, title TEXT, asked INTEGER DEFAULT 0, info TEXT)', ())])
+                'category TEXT, title TEXT, asked INTEGER DEFAULT 0, info TEXT, sugg TEXT, pair TEXT, num INTEGER)', ())])
+        for col in ('sugg TEXT', 'pair TEXT', 'num INTEGER'):                       # 10.87: added to the existing table
+            try: r.run([(f'ALTER TABLE bank_mail ADD COLUMN {col}', ())])
+            except Exception: pass
         _READY[0] = True
     return r.run(stmts)
 
 
 COLS = ['id', 'ts', 'at', 'bank', 'subject', 'text', 'dir', 'own', 'amount', 'party', 'acc_id', 'other_id', 'status', 'tx_id', 'tf_id',
-        'category', 'title', 'asked', 'info']
+        'category', 'title', 'asked', 'info', 'sugg', 'pair', 'num']
 
 
 def _save_row(r):
@@ -111,7 +118,13 @@ def parse(sender, subject, body):
         return {'ignore': 'not a payment'}
     if 'sender:' in low and 'curio' in low: return {'ignore': 'test'}
     out = None
-    if bank == 'meezan':
+    if re.search(r'\brevers(?:al|ed)\b|\brefund', head):                       # 10.87: money coming back — asked as "skip?"
+        m = re.search(AMT, txt, re.I) or re.search(AMT, sub, re.I)
+        if m:
+            w = re.search(r'(?:from|at|by|of)\s+([A-Za-z][\w .*&-]{2,40}?)(?:\s+(?:on|has|was|for|dated|Rs|PKR)\b|\.|$)', txt[m.end():], re.I)
+            out = {'dir': 'in', 'amount': _num(m.group(1)), 'party': _clean(w.group(1) if w else 'Refund'), 'reversal': True}
+    if out: pass
+    elif bank == 'meezan':
         m = re.search(AMT + r'\s+sent(?:\s+to\s+(.+?))?\s+from your account', txt, re.I)
         if m:
             party = m.group(2) or ''
@@ -200,7 +213,7 @@ def account_for(con, c, bank):
     return cand[0]['id'] if cand else None
 
 
-# ───────────────────────── recording ─────────────────────────
+# ───────────────────────── reading → a question (10.87: nothing is booked here) ─────────────────────────
 def _days(a, b):
     try: return abs((datetime.fromisoformat(a[:10]) - datetime.fromisoformat(b[:10])).days)
     except ValueError: return 99
@@ -224,10 +237,10 @@ def _manual_tf(con, linked, frm, to, amount, day):
     return None
 
 
-def _add_tx(con, row, kind, category, title, note=NOTE_NEW):
+def _add_tx(con, row, kind, category, title, note=NOTE_OK):
     import fin
     a = {'date': row['at'][:10], 'account': row['acc_id'], 'kind': kind, 'amount': f"{row['amount']:.2f}", 'fee': 0,
-         'title': title or row['party'] or BANK_LABEL.get(row['bank'], ''), 'note': note, 'time': row['at'][11:16]}
+         'title': title or pretty(row['party']) or BANK_LABEL.get(row['bank'], ''), 'note': note, 'time': row['at'][11:16]}
     if category:
         from finance import ledger
         m = [x for x in ledger.categories(con, kind) if x['name'].lower() == category.lower()]
@@ -242,33 +255,59 @@ def _add_tf(con, row, frm, to):
                              'note': NOTE_OK, 'title': 'Own transfer', 'time': row['at'][11:16]})
 
 
+def _sg(row):
+    try: return json.loads(row.get('sugg') or '{}')
+    except ValueError: return {}
+
+
 def _own_ends(row):
     """(from, to) account ids of one side of his own transfer — None where this email cannot tell"""
     return (row['acc_id'], row['other_id']) if row['dir'] == 'out' else (row['other_id'], row['acc_id'])
 
 
 def _pair(row, recent):
-    """the other email about the same own transfer"""
+    """the other email about the same own transfer (still a question, waiting, or already booked)"""
     f, t = _own_ends(row)
-    best = None
-    pairs = {}
     for o in recent:
-        if o.get('tf_id'): pairs[o['tf_id']] = pairs.get(o['tf_id'], 0) + 1
-    for o in recent:
-        if o.get('tf_id') and pairs.get(o['tf_id'], 0) >= 2: continue                 # both sides of that transfer are already here
-        if o.get('status') not in ('waiting', 'transfer', 'hold', 'asked_tf') or not o.get('amount'): continue
+        if o.get('status') not in ('waiting', 'hold', 'pending', 'booked') or not o.get('amount') or o.get('pair'): continue
         if o['id'] == row['id'] or o.get('bank') == row['bank'] or abs(o['amount'] - row['amount']) > 1 or _days(o.get('at') or '', row['at']) > 2: continue
         if o.get('dir') == row['dir']: continue
-        of, ot = _own_ends(o) if o['own'] else (o['acc_id'], None)
+        if o['status'] == 'booked' and not o.get('tf_id'): continue
+        if o['status'] == 'pending' and _sg(o).get('as') not in ('transfer', None, 'expense', 'income'): continue
+        if not o.get('own') and o['status'] != 'hold' and not (o['status'] == 'booked' and o.get('tf_id')): continue
+        of, ot = _own_ends(o) if o.get('own') else (o['acc_id'], None)
         if (f and of and f != of) or (t and ot and t != ot): continue
         if o['status'] == 'hold' and o['acc_id'] != f: continue
-        best = o; break
-    return best
+        if any(x.get('pair') == o['id'] for x in recent): continue                     # both sides already here
+        return o
+    return None
+
+
+def _number(c, row):
+    """every question gets a short stable number (#12) — WhatsApp and Home both use it"""
+    c['seq'] = int(c.get('seq') or 0) + 1; row['num'] = c['seq']
+
+
+def _guess(con, c, row, recent, linked_tx):
+    """an income / expense email → 'linked' (he wrote it already) or a 'pending' question with a guess"""
+    kind = 'expense' if row['dir'] == 'out' else 'income'
+    mine = _manual_tx(con, linked_tx, row['acc_id'], kind, row['amount'], row['at'][:10])
+    if mine:
+        row.update(status='linked', tx_id=mine, info='you had already written this one'); return row
+    s = {'as': kind}
+    r = rule_for(c, row['party'])
+    if r: s.update(category=r.get('category'), title=r.get('title') or pretty(row['party']))
+    # money back of the same size soon after a payment = probably a reversal of it
+    if kind == 'income':
+        for o in recent[::-1]:
+            if o.get('dir') == 'out' and o.get('bank') == row['bank'] and o.get('amount') and abs(o['amount'] - row['amount']) <= 1 \
+                    and _days(o.get('at') or '', row['at']) <= 10 and o['id'] != row['id'] and o.get('status') in ('pending', 'booked', 'old'):
+                s = {'as': 'reversal', 'of': o['id'], 'of_num': o.get('num')}; break
+    row.update(status='pending', sugg=json.dumps(s)); _number(c, row); return row
 
 
 def record(con, c, mail, recent):
-    """one email → its bank_mail row (also written to Finance when it is money)"""
-    from finance import ledger
+    """one email → its bank_mail row. 10.87: never writes to Finance — it only prepares the question"""
     at = (mail.get('date') or datetime.now(PK).isoformat())
     try: at = datetime.fromisoformat(at.replace('Z', '+00:00')).astimezone(PK).strftime('%Y-%m-%dT%H:%M')
     except ValueError: at = datetime.now(PK).strftime('%Y-%m-%dT%H:%M')
@@ -282,52 +321,43 @@ def record(con, c, mail, recent):
     if not row['acc_id']:
         row.update(status='error', info=f"No Finance account for {BANK_LABEL.get(p['bank'], p['bank'])} — pick one in Finance › Bank emails"); return row
     linked_tx = {o['tx_id'] for o in recent if o.get('tx_id')}; linked_tf = {o['tf_id'] for o in recent if o.get('tf_id')}
+    if p.get('reversal'):
+        o = next((o for o in recent[::-1] if o.get('dir') == 'out' and o.get('bank') == row['bank'] and o.get('amount') and abs(o['amount'] - row['amount']) <= 1
+                  and _days(o.get('at') or '', at) <= 30 and o.get('status') in ('pending', 'booked', 'old', 'skipped')), None)
+        row.update(status='pending', sugg=json.dumps({'as': 'reversal', **({'of': o['id'], 'of_num': o.get('num')} if o else {})})); _number(c, row); return row
     if p['own']:
         row['other_id'] = account_for(con, c, p['other_bank']) if p['other_bank'] else None
         if row['other_id'] == row['acc_id']: row['other_id'] = None
         o = _pair(row, recent)
-        if o:
-            f1, t1 = _own_ends(row); f2, t2 = _own_ends(o) if o['own'] else (o['acc_id'], None)
+        if o:                                                       # the other side's email is already here → fold into its question
+            f1, t1 = _own_ends(row); f2, t2 = _own_ends(o) if o.get('own') else (o['acc_id'], None)
             frm, to = f1 or f2, t1 or t2
-            if o.get('tf_id'):
-                row.update(status='linked', tf_id=o['tf_id'], info='other side of a transfer already booked'); return row
-            if frm and to and frm != to:
-                tf = _manual_tf(con, linked_tf, frm, to, row['amount'], at[:10]) or _add_tf(con, row, frm, to)
-                row.update(status='linked', tf_id=tf); o.update(status='transfer', tf_id=tf, other_id=(to if o['acc_id'] == frm else frm), info='')
-                _save_row(o); return row
+            row.update(status='dup', pair=o['id'], tf_id=o.get('tf_id'), info='other side of the same transfer')
+            if o['status'] != 'booked':
+                if o['status'] in ('waiting', 'hold') or not o.get('num'): _number(c, o)
+                o.update(status='pending', info='', sugg=json.dumps({'as': 'transfer', 'from': frm, 'to': to}))
+                _save_row(o)
+            return row
         f, t = _own_ends(row)
         if f and t:
             tf = _manual_tf(con, linked_tf, f, t, row['amount'], at[:10])
             if tf: row.update(status='linked', tf_id=tf, info='you had booked this transfer'); return row
-            row.update(status='transfer', tf_id=_add_tf(con, row, f, t)); return row
-        row.update(status='waiting', info='own transfer — waiting for the other side'); return row
+            row.update(status='pending', sugg=json.dumps({'as': 'transfer', 'from': f, 'to': t})); _number(c, row); return row
+        row.update(status='waiting', info='own transfer — waiting a few minutes for the other bank’s email'); return row
     if p.get('hold'):
         o = _pair_hold(row, recent)
-        if o: row.update(status='linked', tf_id=o['tf_id'], info='other side of a transfer already booked'); return row
+        if o: row.update(status='dup', pair=o['id'], tf_id=o.get('tf_id'), info='other side of the same transfer'); return row
         row.update(status='hold', info='waiting a few minutes — may be your own transfer'); return row
-    return _book(con, c, row, recent, linked_tx)
+    return _guess(con, c, row, recent, linked_tx)
 
 
 def _pair_hold(row, recent):
-    """a receipt ("money transfer of Rs X") whose own-transfer was already booked from the other bank's email"""
+    """a receipt ("money transfer of Rs X") whose own transfer is already a question / booked from the other bank's email"""
     for o in recent:
-        if not o.get('own') or not o.get('tf_id') or not o.get('amount') or o.get('bank') == row['bank'] or abs(o['amount'] - row['amount']) > 1 or _days(o.get('at') or '', row['at']) > 2: continue
-        if _own_ends(o)[0] == row['acc_id'] or (o['status'] == 'transfer' and o.get('other_id') == row['acc_id'] and o['dir'] == 'in'): return o
+        if not o.get('own') or o.get('status') not in ('pending', 'booked') or not o.get('amount') or o.get('bank') == row['bank'] \
+                or abs(o['amount'] - row['amount']) > 1 or _days(o.get('at') or '', row['at']) > 2: continue
+        if _own_ends(o)[0] == row['acc_id'] or (o.get('other_id') == row['acc_id'] and o['dir'] == 'in'): return o
     return None
-
-
-def _book(con, c, row, recent, linked_tx):
-    kind = 'expense' if row['dir'] == 'out' else 'income'
-    mine = _manual_tx(con, linked_tx, row['acc_id'], kind, row['amount'], row['at'][:10])
-    if mine:
-        row.update(status='linked', tx_id=mine, info='you had already written this one'); return row
-    r = rule_for(c, row['party'])
-    if r:
-        row.update(category=r.get('category'), title=r.get('title') or pretty(row['party']))
-        row['tx_id'] = _add_tx(con, row, kind, row['category'], row['title'], NOTE_OK)
-        row['status'] = 'known'; return row
-    row['tx_id'] = _add_tx(con, row, kind, 'Other income' if kind == 'income' else None, pretty(row['party']))
-    row['status'] = 'ask'; return row
 
 
 # ───────────────────────── the hook ─────────────────────────
@@ -353,6 +383,15 @@ def check_identity(token):
     return ok
 
 
+def _migrate(c):
+    """10.87, once: everything read before the confirm-first flow is closed as 'old'. Its Finance ids are dropped from this
+    log (the user deleted those entries; the ids may now belong to other entries) — kept in the info text only."""
+    if c.get('flow') == 'confirm': return c
+    _db([("UPDATE bank_mail SET info = COALESCE(info,'') || ' · before 10.87' || COALESCE(' tx ' || tx_id, '') || COALESCE(' tf ' || tf_id, ''), "
+          "status='old', asked=1, tx_id=NULL, tf_id=NULL WHERE status NOT IN ('ignored','error','old')", ())])
+    c['flow'] = 'confirm'; set_cfg(c); return c
+
+
 def hook(body):
     import fin
     mails = [m for m in (body.get('messages') or []) if isinstance(m, dict) and m.get('id')][:40]
@@ -360,9 +399,10 @@ def hook(body):
     ids = [str(m['id']) for m in mails]
     seen = {r['id'] for r in _db([("SELECT id FROM bank_mail WHERE status != 'error' AND id IN (%s)" % ','.join('?' * len(ids)), tuple(ids))])[0].dicts()}
     new = sorted([m for m in mails if str(m['id']) not in seen], key=lambda m: m.get('date') or '')
-    c = cfg(); out = [{'id': i, 'status': 'seen'} for i in seen]
+    out = [{'id': i, 'status': 'seen'} for i in seen]
     if not new: return {'ok': True, 'done': out}
-    since = (datetime.now(PK) - timedelta(days=5)).strftime('%Y-%m-%d')
+    c = _migrate(cfg())
+    since = (datetime.now(PK) - timedelta(days=30)).strftime('%Y-%m-%d')
     recent = _rows('at >= ?', (since,))
 
     def go(con):
@@ -376,7 +416,7 @@ def hook(body):
     rows = fin.run(go)
     for r in rows: _save_row(r); out.append({'id': r['id'], 'status': r['status']})
     c['last_hook'] = time.time(); set_cfg(c)                       # only when something new came (the script repeats the last email for 10 minutes)
-    if any(r['status'] not in ('ignored', 'error') for r in rows):
+    if any(r['status'] in ('pending', 'linked') for r in rows):
         try: flush()
         except Exception as e: print('bank flush', e, flush=True)
     return {'ok': True, 'done': out}
@@ -384,15 +424,15 @@ def hook(body):
 
 # ───────────────────────── every minute ─────────────────────────
 def tick():
-    """held receipts and half-known own transfers, then the WhatsApp message"""
+    """held receipts and half-known own transfers become questions, then the WhatsApp message"""
     import fin
-    now = datetime.now(PK)
-    # 10.86: one look at the table each minute — nothing waiting and nothing to tell → done (no more database trips)
-    rows = _rows("status IN ('hold','waiting') OR (asked=0 AND status IN ('known','ask','transfer','asked_tf','linked'))")
+    rows = _rows("status IN ('hold','waiting') OR (asked=0 AND status IN ('pending','linked','dup','ask','known','transfer','asked_tf'))")
     if not rows: return {'bank': 0}
-    rows = [r for r in rows if r['status'] in ('hold', 'waiting')]
+    if any(r['status'] in ('ask', 'known', 'transfer', 'asked_tf') for r in rows):   # rows from before 10.87 → close them first
+        _migrate(cfg()); return {'bank': 'old rows closed'}
+    rows = [r for r in rows if r['status'] in ('hold', 'waiting') and (time.time() - (r['ts'] or 0)) / 60 >= min(HOLD_MIN, WAIT_MIN)]
     if rows:
-        c = cfg(); since = (now - timedelta(days=5)).strftime('%Y-%m-%d'); recent = _rows('at >= ?', (since,))
+        c = _migrate(cfg()); recent = _rows('at >= ?', ((datetime.now(PK) - timedelta(days=30)).strftime('%Y-%m-%d'),))
         linked_tx = {o['tx_id'] for o in recent if o.get('tx_id')}
         def go(con):
             ch = []
@@ -400,100 +440,197 @@ def tick():
                 age = (time.time() - (r['ts'] or 0)) / 60
                 if r['status'] == 'hold':
                     o = _pair_hold(r, recent)
-                    if o: r.update(status='linked', tf_id=o['tf_id'], info='other side of a transfer already booked'); ch.append(r)
-                    elif age >= HOLD_MIN: _book(con, c, r, recent, linked_tx); ch.append(r)
+                    if o: r.update(status='dup', pair=o['id'], tf_id=o.get('tf_id'), info='other side of the same transfer'); ch.append(r)
+                    elif age >= HOLD_MIN: _guess(con, c, r, recent, linked_tx); r['info'] = ''; ch.append(r)
                 elif r['status'] == 'waiting' and age >= WAIT_MIN:
-                    r['status'] = 'asked_tf'; ch.append(r)
+                    f, t = _own_ends(r)
+                    r.update(status='pending', info='', sugg=json.dumps({'as': 'transfer', 'from': f, 'to': t})); _number(c, r); ch.append(r)
             return ch
         for r in fin.run(go): _save_row(r)
+        set_cfg(c)
     return flush()
 
 
 def _m(v): return f'{v:,.2f}'.rstrip('0').rstrip('.')
 
 
+def _acc_names():
+    import fin
+    from finance import ledger
+    return fin.run(lambda con: {a['id']: a['name'] for a in ledger.accounts(con, True)})
+
+
+def guess_text(r, names=None):
+    """Curio's guess for one question, in plain words (WhatsApp and Home)"""
+    s = _sg(r); names = names or {}
+    a = s.get('as')
+    if a == 'transfer':
+        f, t = names.get(s.get('from')), names.get(s.get('to'))
+        if f and t: return f'your own transfer {f} → {t}'
+        return f"your own transfer {'from ' + f if f else ''}{'to ' + t if t else ''} — which account on the other side?"
+    if a == 'reversal': return 'looks like a refund / reversal' + (f" of #{s['of_num']}" if s.get('of_num') else '') + ' — don’t record'
+    if s.get('category'): return f"{s['category']} ({s.get('title') or pretty(r.get('party'))})"
+    return 'what was it?'
+
+
 def flush():
-    """new bank entries → one WhatsApp message (only inside WhatsApp's free 24-hour window; otherwise they wait)"""
+    """new questions → one WhatsApp message (only inside WhatsApp's free 24-hour window; otherwise they wait on Home)"""
     import wa
     c = cfg()
-    rows = _rows("asked=0 AND status IN ('known','ask','transfer','asked_tf','linked')")
-    if not c.get('ask', True):                                   # asking is off: nothing will be sent — stop looking at them every minute
-        if rows: _db([('UPDATE bank_mail SET asked=1 WHERE id IN (%s)' % ','.join('?' * len(rows)), tuple(r['id'] for r in rows))])
-        return {'bank': 'quiet'}
-    quiet = [r for r in rows if r['status'] == 'linked' and r.get('tf_id')]               # the second email of a transfer: nothing new
+    rows = _rows("asked=0 AND status IN ('pending','linked','dup')")
+    quiet = [r for r in rows if r['status'] == 'dup']
     if quiet: _db([('UPDATE bank_mail SET asked=1 WHERE id IN (%s)' % ','.join('?' * len(quiet)), tuple(r['id'] for r in quiet))])
-    rows = [r for r in rows if not (r['status'] == 'linked' and r.get('tf_id'))]
+    rows = [r for r in rows if r['status'] != 'dup']
     if not rows: return {'bank': 0}
+    if not c.get('ask', True): return {'bank': f'{len(rows)} waiting on Home (WhatsApp asking is off)'}
     cl = wa._cloud(); st = wa._st()
     if not cl or not st.get('owner') or time.time() - (st.get('last_in_ts') or 0) > 23.5 * 3600: return {'bank': f'{len(rows)} waiting for WhatsApp'}
-    lines, ask_map = [], {}
-    n = 0
+    names = _acc_names(); lines = []
     for r in rows[:12]:
         acc = BANK_LABEL.get(r['bank'], r['bank']); sign = '−' if r['dir'] == 'out' else '+'
-        if r['status'] == 'transfer':
-            lines.append(f"🔁 {_m(r['amount'])} — your own transfer, booked ✅")
-        elif r['status'] == 'linked':
-            lines.append(f"☑ {acc} {sign}{_m(r['amount'])} · {r['party'] or ''} — you had already written it")
-        elif r['status'] == 'known':
-            lines.append(f"✅ {acc} {sign}{_m(r['amount'])} · {r['party']} → {r['category']} ({r['title']})")
-        elif r['status'] == 'asked_tf':
-            n += 1; ask_map[str(n)] = {'kind': 'own_transfer', 'bank': acc, 'amount': r['amount'], 'id': r['id']}
-            lines.append(f"{n}. 🔁 {acc} se {_m(r['amount'])} aapke apne naam gaye — kis account mein? (e.g. \"{n} NayaPay\")")
+        day = (r['at'] or '')[5:10].replace('-', '/')
+        if r['status'] == 'linked':
+            lines.append(f"☑ {acc} {sign}{_m(r['amount'])} · {pretty(r['party']) or ''} — aap pehle hi likh chuke ho, kuch nahi kiya")
         else:
-            n += 1; ask_map[str(n)] = {'kind': 'tx', 'tx': r['tx_id'], 'bank': acc, 'amount': r['amount'], 'party': r['party'], 'dir': r['dir']}
-            what = 'kis cheez ka tha?' if r['dir'] == 'out' else 'kis cheez ke aaye?'
-            lines.append(f"{n}. {'💳' if r['dir'] == 'out' else '💰'} {acc} {sign}{_m(r['amount'])} · {r['party'] or '—'} — {what} (#{r['tx_id']})")
-    msg = '🏦 Bank se:\n' + '\n'.join(lines)
-    if ask_map: msg += '\n\nJawab aise: "1 Food, lunch" ya "2 client payment". Main yaad rakhunga.'
+            lines.append(f"*#{r['num']}* {acc} {sign}{_m(r['amount'])} · {pretty(r['party']) or '—'} ({day})\n     → {guess_text(r, names).rstrip('?')}?")
+    msg = ('🏦 Bank emails — *kuch record nahi hua*, pehle aap batayen:\n' + '\n'.join(lines) +
+           '\n\nJawab: "sab theek" · "#12 haan" · "#12 Food, lunch" · "#12 transfer NayaPay" · "#12 ignore" · "#12 reversal"')
     try: wa.cloud_send(cl, st['owner'], msg, st)
     except Exception as e: return {'bank': f'send failed: {str(e)[:120]}'}
-    st['bank_ask'] = {'ts': time.time(), 'map': ask_map}; st['last_event'] = 'bank'
-    wa._save(st)
+    st['last_event'] = 'bank'; wa._save(st)
     for r in rows[:12]:
         r['asked'] = 1; _save_row(r)
     return {'bank': len(rows[:12])}
 
 
 # ───────────────────────── after he answers ─────────────────────────
+def pending(days=21):
+    return [r for r in _rows("status='pending' AND at >= ?", ((datetime.now(PK) - timedelta(days=days)).strftime('%Y-%m-%d'),)) if r.get('num')]
+
+
+def _acc_by_name(con, c, name):
+    from finance import ledger
+    if not name: return None
+    if str(name).isdigit(): return int(name)
+    n = str(name).lower().replace(' ', '')
+    accs = [dict(a) for a in ledger.accounts(con, True) if a['kind'] != 'person']
+    m = [a for a in accs if n in a['name'].lower().replace(' ', '')]
+    if m: return sorted(m, key=lambda a: ('old' in a['name'].lower(), a['id']))[0]['id']
+    b = next((b for b, ws in BANK_WORDS.items() if any(w.replace(' ', '') in n for w in ws)), None)
+    return account_for(con, c, b) if b else None
+
+
+def _do(con, c, r, how, x, rows):
+    """book (or skip) one question the way he said"""
+    s = _sg(r); kind = 'expense' if r['dir'] == 'out' else 'income'
+    tag = f"#{r['num']}"
+    if how in ('ok', 'haan', 'yes', ''): how = s.get('as') or kind
+    if how in ('ignore', 'skip', 'no'):
+        r.update(status='skipped', info='you said: don’t record'); return f'⏭ {tag} chhor diya'
+    if how == 'reversal':
+        r.update(status='skipped', info='reversal / refund — not recorded')
+        o = next((o for o in rows if o['id'] == s.get('of')), None) or next((o for o in rows if o['id'] != r['id'] and o.get('status') == 'pending'
+                  and o.get('bank') == r['bank'] and o.get('dir') != r['dir'] and abs((o.get('amount') or 0) - r['amount']) <= 1), None)
+        if o and o.get('status') == 'pending':
+            o.update(status='skipped', info='reversed — not recorded'); _save_row(o); return f'⏭ {tag} + #{o["num"]} reversal — dono record nahi kiye'
+        if o and o.get('status') == 'booked' and o.get('tx_id') and r['dir'] == 'in':
+            r.update(status='booked', tx_id=_add_tx(con, r, 'income', 'Refunds', 'Refund · ' + (pretty(o.get('party')) or '')), info='refund of a booked payment')
+            return f'✅ {tag} refund ke taur pe income likha (pehli payment #{o.get("num")} book thi)'
+        return f'⏭ {tag} reversal — record nahi kiya'
+    if how == 'transfer':
+        frm, to = s.get('from'), s.get('to')
+        other = _acc_by_name(con, c, x.get('to') or x.get('from') or x.get('account'))
+        if r['dir'] == 'out': frm, to = r['acc_id'], other or to
+        else: frm, to = other or frm, r['acc_id']
+        if not frm or not to or frm == to: raise ValueError(f'{tag}: doosra account batayen (jaise "{tag} transfer NayaPay")')
+        tf = _manual_tf(con, set(), frm, to, r['amount'], r['at'][:10])
+        if tf: r.update(status='linked', tf_id=tf, info='you had booked this transfer'); return f'☑ {tag} yeh transfer pehle se likha tha — kuch nahi kiya'
+        tf = _add_tf(con, r, frm, to); r.update(status='booked', tf_id=tf)
+        for o in rows:
+            if o.get('pair') == r['id']: o['tf_id'] = tf; _save_row(o)
+        return f'✅ {tag} transfer likha: {_m(r["amount"])}'
+    if how in ('expense', 'income'):
+        kind = how if how in ('expense', 'income') else kind
+        cat = x.get('category') or s.get('category'); title = x.get('title') or s.get('title') or pretty(r['party'])
+        if not cat and kind == 'expense': raise ValueError(f'{tag}: kis cheez ka tha? (category batayen)')
+        mine = _manual_tx(con, set(), r['acc_id'], kind, r['amount'], r['at'][:10])
+        if mine: r.update(status='linked', tx_id=mine, info='you had already written this one'); return f'☑ {tag} pehle se likha tha — kuch nahi kiya'
+        r.update(status='booked', tx_id=_add_tx(con, r, kind, cat or 'Other income', title), category=cat, title=title)
+        k = key_of(r['party'])
+        if k and cat: c['rules'][k] = {'category': cat, 'title': title if title != pretty(r['party']) else ''}
+        return f"✅ {tag} {'kharcha' if kind == 'expense' else 'income'}: {_m(r['amount'])} · {title} · {cat or 'Other income'}"
+    raise ValueError(f'{tag}: samjha nahi — haan / ignore / reversal / transfer / category')
+
+
+def answer(x):
+    """@@BANK {"n": 12 | "all", "as": "ok|expense|income|transfer|ignore|reversal|lend", ...} — from WhatsApp, Ask AI or Home"""
+    import fin
+    c = cfg(); rows = _rows('at >= ?', ((datetime.now(PK) - timedelta(days=40)).strftime('%Y-%m-%d'),))
+    n = str(x.get('n') if x.get('n') is not None else x.get('id') or '').lstrip('#').strip().lower()
+    how = str(x.get('as') or 'ok').strip().lower()
+    if n in ('all', 'sab', '*'):
+        todo = [r for r in rows if r['status'] == 'pending' and r.get('num')]
+        if how not in ('ok', 'haan', 'yes', 'ignore', 'skip'): raise ValueError('"sab" ke saath sirf "theek" ya "ignore"')
+    else:
+        todo = [r for r in rows if str(r.get('num') or '') == n and r['status'] == 'pending']
+    if not todo:
+        done = [r for r in rows if str(r.get('num') or '') == n]
+        raise ValueError(f'#{n} pehle hi ho chuka hai' if done else f'#{n} nahi mila')
+    if how == 'lend':
+        r = todo[0]
+        acc_name = _acc_names().get(r['acc_id'])
+        what = x.get('what') or ('lent' if r['dir'] == 'out' else 'got_back')
+        fin.call('udhaar_add', {'person': x['person'], 'what': what, 'amount': r['amount'], 'account': r['acc_id'], 'date': r['at'][:10], 'note': x.get('note') or 'from bank email'})
+        r.update(status='booked', info=f"Lend & Borrow: {x['person']} · {what}"); _save_row(r)
+        return f"✅ #{r['num']} Lend & Borrow: {x['person']} · {what.replace('_', ' ')} · {_m(r['amount'])} · {acc_name or ''}"
+    out = []
+    def go(con):
+        for r in todo:
+            if r['status'] != 'pending': continue                      # already closed by a reversal of another one
+            try: out.append(_do(con, c, r, how, x, rows))
+            except ValueError as e:
+                if len(todo) == 1: raise
+                out.append(f'⚠ {e}'); continue
+            _save_row(r)
+    fin.run(go); set_cfg(c)
+    return '\n'.join(out)
+
+
 def confirmed(con, tid, category=None, title=None):
-    """a TX_EDIT on a bank entry: mark it confirmed and learn the shop → category"""
-    rows = _rows('tx_id=?', (int(tid),))
-    if not rows: return
-    r = rows[0]
-    con.execute('UPDATE transactions SET note=? WHERE id=? AND note=?', (NOTE_OK, int(tid), NOTE_NEW))
-    r['status'] = 'confirmed'
-    if category: r['category'] = category
-    if title: r['title'] = title
-    _save_row(r)
-    k = key_of(r['party'])
-    if k and category:
-        c = cfg(); c['rules'][k] = {'category': category, 'title': ''}; set_cfg(c)        # the shop name stays the title next time
+    """a TX_EDIT on an entry booked from a bank email (after 10.87) → learn the shop → category"""
+    rows = _rows("tx_id=? AND status='booked'", (int(tid),))
+    if not rows or not category: return
+    k = key_of(rows[0]['party'])
+    if k:
+        c = cfg(); c['rules'][k] = {'category': category, 'title': ''}; set_cfg(c)
 
 
 def ctx():
-    """for the WhatsApp AI: what the last bank message asked"""
-    import wa
-    st = wa._st(); b = st.get('bank_ask') or {}
-    if not b.get('map') or time.time() - b.get('ts', 0) > 3 * 86400: return ''
-    parts = []
-    for n, x in b['map'].items():
-        if x['kind'] == 'tx': parts.append(f"{n} → Finance transaction #{x['tx']} ({x['bank']} {'−' if x['dir'] == 'out' else '+'}{x['amount']:g} {x.get('party') or ''})")
-        else: parts.append(f"{n} → own transfer of {x['amount']:g} from {x['bank']}, destination unknown (record with the Finance block as a transfer from {x['bank']})")
-    return ('Bank entries Curio booked from bank emails and asked about (number in the last "🏦 Bank se" message → what it is): ' + '; '.join(parts) +
-            '. When the user says what one was for, reply with @@TX_EDIT for that id (category = an existing category if one fits, else a short new one; title = 2-4 words).')
+    """for the WhatsApp / Ask AI: the open bank questions"""
+    rows = pending()
+    if not rows: return ''
+    names = _acc_names()
+    parts = [f"#{r['num']} = {BANK_LABEL.get(r['bank'], r['bank'])} {'−' if r['dir'] == 'out' else '+'}{r['amount']:g} · {pretty(r['party'])} · {r['at'][:10]} · Curio's guess: {guess_text(r, names)}"
+             for r in rows[-15:]]
+    return ('OPEN BANK QUESTIONS (money read from bank emails; NOTHING is recorded until the user answers): ' + '; '.join(parts) +
+            '. When the user answers one, reply with a line like @@BANK {"n": 12, "as": "ok"} — as = ok (= Curio\'s guess is right) | expense | income '
+            '(+ "category", "title") | transfer (+ "to" or "from" = account name) | ignore (not his / don\'t record) | reversal (refund or reversed payment: '
+            'nothing recorded) | lend (+ "person", "what": lent|got_back|borrowed|paid_back). "sab theek / haan sab" → {"n": "all", "as": "ok"}. '
+            'Only for numbers listed here, and only when the user clearly says what it is — never guess on their behalf. Use the Finance block / '
+            '@@TX_EDIT only for other money, never for these.')
 
 
 # ───────────────────────── signed-in API (Finance › Bank emails) ─────────────────────────
 def status(a=None):
     import fin
-    c = cfg()
+    c = _migrate(cfg())
     def accs(con):
         from finance import ledger
         return {b: account_for(con, c, b) for b in ACCOUNT_WORDS}, [{'id': x['id'], 'name': x['name']} for x in ledger.accounts(con, False)]
     m, all_ = fin.run(accs)
     rows = _rows("at >= ?", ((datetime.now(PK) - timedelta(days=30)).strftime('%Y-%m-%d'),))
     return {'email': c.get('email') or '', 'ids': [r['id'] for r in rows[-60:]][::-1], 'ask': c.get('ask', True), 'last_hook': c.get('last_hook'), 'accounts': m, 'all_accounts': all_,
-            'rules': c.get('rules'), 'recent': [{k: r.get(k) for k in ('at', 'bank', 'subject', 'dir', 'amount', 'party', 'status', 'tx_id', 'tf_id', 'info')} for r in rows[-60:]][::-1]}
+            'rules': c.get('rules'), 'recent': [{k: r.get(k) for k in ('at', 'bank', 'subject', 'dir', 'amount', 'party', 'status', 'tx_id', 'tf_id', 'info', 'num', 'sugg')} for r in rows[-60:]][::-1]}
 
 
 def call(op, a):
@@ -508,8 +645,9 @@ def call(op, a):
         set_cfg(c); return status()
     if op == 'redo':                                                        # read these emails again on the next send (only Curio's own log row; Finance is untouched)
         ids = [str(x) for x in a.get('ids') or []][:50]
-        if ids: _db([('DELETE FROM bank_mail WHERE id IN (%s) AND tx_id IS NULL' % ','.join('?' * len(ids)), tuple(ids))])
+        if ids: _db([("DELETE FROM bank_mail WHERE id IN (%s) AND tx_id IS NULL AND tf_id IS NULL AND status != 'booked'" % ','.join('?' * len(ids)), tuple(ids))])
         return len(ids)
+    if op == 'answer': return answer(a)                                    # Home › Needs you
     if op == 'test':                                                        # read an email without saving anything
         return parse(a.get('from'), a.get('subject'), a.get('body'))
     raise ValueError('unknown op')

@@ -584,6 +584,7 @@ TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Cur
 @@SLEEP_ASK {"on": true, "wake": "07:30"}   ← the morning WhatsApp question "utth gaye?" at their wake-up time: on / off, wake time optional
 @@TX_EDIT {"id": 341, "title": "...", "amount": 150, "date": "YYYY-MM-DD", "category": "Office Lunch", "account": "Meezan Bank"}  ← change a Finance transaction: only what changes
 @@TX_DELETE {"id": 341}
+@@BANK {"n": 12, "as": "ok"}   ← answer to an open bank-email question #12 (see OPEN BANK QUESTIONS): as = ok | expense | income | transfer | ignore | reversal | lend
 @@DOC_ROW {"page": "Curio Changes", "title": "short title", "details": "longer text"}   ← add an entry to a Docs database (by its page name)
 @@PAGE_ADD {"page": "Page name", "text": "..."}               ← add a paragraph at the end of a Docs page
 @@PAGE_NEW {"title": "Lens stock", "text": "line 1\nline 2", "parent": "optional page name", "image": false}   ← a NEW Docs page

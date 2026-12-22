@@ -3,7 +3,7 @@
 One call gives everything the Home page shows, read at the same time (threads), so the page needs a single round trip:
   today   – what is left today, what comes next, top 3, check-ins, sleep, streaks, this week (from the Tracker)
   money   – spent today / this month, the same days last month, money in, upcoming charges, total (hidden unless shown)
-  inbox   – things that need you: bank payments without a category, own transfers with an unknown account, overdue tasks
+  inbox   – things that need you: bank-email questions (nothing is booked before he answers), overdue tasks
   docs    – recently changed pages, and today's dated rows from Docs calendars
 The page keeps the last answer in the browser and shows it at once; this call only refreshes it."""
 import time
@@ -83,10 +83,13 @@ def _money_part():
 
 
 def _bank_part():
+    """10.87: the open bank-email questions (nothing is booked before he answers)"""
     import bank
-    rows = bank._rows("status IN ('ask','asked_tf','waiting') AND at >= ?", ((date.today() - timedelta(days=21)).isoformat(),))
-    return [dict(id=r['id'], tx=r['tx_id'], bank=bank.BANK_LABEL.get(r['bank'], r['bank']), at=r['at'], amount=r['amount'], dir=r['dir'], party=bank.pretty(r['party'] or ''),
-                 status=r['status']) for r in rows][-12:][::-1]
+    rows = bank.pending()
+    if not rows: return []
+    names = bank._acc_names()
+    return [dict(n=r['num'], bank=bank.BANK_LABEL.get(r['bank'], r['bank']), at=r['at'], amount=r['amount'], dir=r['dir'], party=bank.pretty(r['party'] or ''),
+                 guess=bank.guess_text(r, names), sugg=bank._sg(r)) for r in rows][-15:][::-1]
 
 
 def _docs_part():
@@ -119,22 +122,9 @@ def summary(a=None):
 
 # ───────────────────────── actions from the Home page ─────────────────────────
 def confirm(a):
-    """a bank payment gets its category (and a better name) right on Home → confirmed, and the shop is remembered"""
-    import fin, bank
-    from finance import ledger
-    tid = int(a['tx']); cat = (a.get('category') or '').strip(); title = (a.get('title') or '').strip()
-
-    def go(con):
-        r = ledger.transaction(con, tid)
-        if not r: raise ValueError('That entry is not in Finance any more.')
-        cid = r['category_id']
-        if cat:
-            m = [x for x in ledger.categories(con, r['kind']) if x['name'].lower() == cat.lower()]
-            cid = m[0]['id'] if m else ledger.add_category(con, cat, r['kind'])
-        ledger.update_transaction(con, tid, r['date'], r['account_id'], r['kind'], r['amount'], r['fee'], title or r['title'] or '', cid, r['note'], r['attachment'])
-        bank.confirmed(con, tid, cat or None, title or None)
-        return True
-    return fin.run(go)
+    """10.87: his answer to one bank-email question on Home → booked now (or skipped)"""
+    import bank
+    return bank.answer(a)
 
 
 def quick(a):

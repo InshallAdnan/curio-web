@@ -175,6 +175,25 @@ def _reminder_answer(st, text, ctx_id):
     except Exception as e: return f"⚠ {r['title']} mark nahi hua: {str(e)[:140]}"
 
 
+_BANK_ONE = re.compile(r'^\s*#?(\d{1,4})\s*[:.-]?\s*(haan|han|ha|ok|theek|thik|sahi|yes|ignore|skip|chhor do|chor do|reversal|refund|reverse)\s*[.!]*\s*$', re.I)
+_BANK_ALL = re.compile(r'^\s*((sab|all)\s*(theek|thik|ok|sahi|haan|han|done)|(haan|ok|theek)\s+sab)\b[\s.!a-z]*$', re.I)
+
+
+def _bank_quick(text):
+    """'#12 haan' / '12 ignore' / 'sab theek' → booked (or skipped) at once; anything longer goes to the AI"""
+    m1, m2 = _BANK_ONE.match(text or ''), _BANK_ALL.match(text or '')
+    if not m1 and not m2: return None
+    import bank
+    try:
+        if not bank.pending(): return None
+        if m2: return bank.answer({'n': 'all', 'as': 'ok'})
+        w = m1.group(2).lower()
+        how = 'ignore' if w in ('ignore', 'skip', 'chhor do', 'chor do') else 'reversal' if w in ('reversal', 'refund', 'reverse') else 'ok'
+        return bank.answer({'n': m1.group(1), 'as': how})
+    except ValueError as e: return f'⚠ {e}'
+    except Exception as e: print('bank quick', e, flush=True); return None
+
+
 _UP = re.compile(r'^\s*(haan|han|haa|ha|ji|jee|yes|yup|ya|yeah|ok|g|uth gaya|utth gaya|uth gya|utth gya|uth gayi|utth gayi|uth gai|jaag gaya|jag gaya|utha hua hoon|uth chuka|good morning|gm)\b[\s!.,a-z]*$', re.I)
 _NOT_UP = re.compile(r'^\s*(nahi|nhi|nahin|nai|no|abhi nahi|abhi nhi|so raha|so rha|thori der|5 min|10 min|baad mein)\b', re.I)
 
@@ -259,6 +278,8 @@ def handle(key, st, m, c=None):
     q = st.get('sent_ids', {}).get(ctx_id)
     if _NEW.match(text): st['chat_id'] = None; st['cards_msg'] = None; return 'Naya chat shuru ✨'
     if _HELP.match(text): return HELP
+    bq = _bank_quick(text)                                         # 10.87: short answers to the bank questions, no AI needed
+    if bq: return bq
     if q and text: text = f'(Replying to your message: "{q[:200]}") {text}'
     sv, cn = _SAVE.match(text), _CANCEL.match(text)
     if sv or cn:
@@ -524,6 +545,9 @@ def _apply(adds, st):
             elif k == 'note':
                 tracker.call('notes_save', {'note': {'title': str(x.get('title') or '')[:200], 'content': str(x.get('content') or ''), 'tags': []}})
                 out.append('📝 Note: ' + str(x.get('title') or x.get('content') or '')[:80])
+            elif k == 'bank':                                           # 10.87: his answer to a bank-email question → only now booked
+                import bank
+                out.append(bank.answer(x))
             elif k == 'tx_edit':
                 def ed(con, x=x):
                     from finance import ledger
