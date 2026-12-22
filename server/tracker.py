@@ -578,9 +578,9 @@ def tick():
             q = sleep_ask_due(c, at)
             if q: items.append((q, 'Jab utth jayein to "haan" likhein — phir raat ka time poochunga.', 'sleep_ask', M.iso(at.date())))
         except Exception: pass
-        for n in M.due_nudges(c, at, active=False):
-            if n['kind'] != 'drift' and not n['active_only']:       # the phone gets only "phone too" nudges; screen ones stay on the PC
-                M.nudge_fired(c, n['id'], at); items.append((n['text'], '', 'nudge', None))
+        for n in M.due_nudges(c, at, active=False, phone=True):
+            if n['kind'] != 'drift' and n['active_only'] in (0, 2):  # 10.88: WhatsApp gets "PC + WhatsApp" and "WhatsApp only"; screen ones stay on the PC
+                M.nudge_fired(c, n['id'], at); items.append((n['text'], '', 'nudge', n['id']))
         return len(items)
     run(go)
     return dict(due=len(items), sent=0, at=at.isoformat(timespec='seconds'),                 # 10.79: phone push off — reminders go to WhatsApp

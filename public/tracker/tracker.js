@@ -414,29 +414,30 @@
   // ── Nudges ──
   V.nudges = async (p) => {
     const ns = await api('nudges');
-    const pcOnly = (n) => n.kind === 'drift' || !!n.active_only;
+    const pcOnly = (n) => n.kind === 'drift' || +n.active_only === 1;
+    const whereTxt = (n) => pcOnly(n) ? '' : (+n.active_only === 2 ? ' · WhatsApp only' : ' · WhatsApp + PC');
     const row = (n) => h('div', { class: 'item', onclick: () => nudgeForm(n) }, chk(!!n.enabled, 'var(--accent)', (on) => act('nudge_save', { nudge: Object.assign({}, n, { enabled: on ? 1 : 0, days: JSON.parse(n.days || '[]') }) })),
-      h('div', { class: 't' }, h('b', {}, n.text), h('small', {}, (n.kind === 'timer' ? `every ${n.every} min · ${t12(n.start)}–${t12(n.end)}` : n.kind === 'drift' ? `by itself, when a distraction is on the PC screen ${n.every}+ min` : `once a day at ${t12(n.start)}`) + (n.brief ? ' · AI brief' : ''))));
+      h('div', { class: 't' }, h('b', {}, n.text), h('small', {}, (n.kind === 'timer' ? `every ${n.every} min · ${t12(n.start)}–${t12(n.end)}` : n.kind === 'drift' ? `by itself, when a distraction is on the PC screen ${n.every}+ min` : `once a day at ${t12(n.start)}`) + whereTxt(n) + (n.brief ? ' · AI brief' : ''))));
     const phone = ns.filter(n => !pcOnly(n)), pc = ns.filter(pcOnly);
     p.replaceChildren(
-      h('div', { class: 'card' }, h('h3', {}, 'On WhatsApp (and PC)', h('span', { class: 'sp' }), h('button', { class: 'btn sm primary', onclick: () => nudgeForm({ active_only: 0 }) }, '+ Nudge')),
-        h('div', { class: 'faint' }, 'These come on your WhatsApp at their time. Example: “Drink water” every 90 minutes, or “Pay rent” once a day at 10 AM.'),
+      h('div', { class: 'card' }, h('h3', {}, 'On WhatsApp', h('span', { class: 'sp' }), h('button', { class: 'btn sm primary', onclick: () => nudgeForm({ active_only: 2 }) }, '+ Nudge')),
+        h('div', { class: 'faint' }, 'These come on your WhatsApp at their time, worded fresh by the AI each time (it follows the brief). “WhatsApp + PC” ones also pop up on the PC while you use it.'),
         ...(phone.length ? phone.map(row) : [h('div', { class: 'muted', style: { padding: '8px 0' } }, 'None yet — add one with + Nudge.')])),
       h('div', { class: 'card' }, h('h3', {}, 'On the PC only', h('span', { class: 'sp' }), h('button', { class: 'btn sm', onclick: () => nudgeForm({ active_only: 1 }) }, '+ PC nudge')),
-        h('div', { class: 'faint' }, 'Screen things — look away, sit straight, and the one that comes by itself when a distraction is on screen. They pop up on the PC while you use it (Curio desktop open), never on the phone. You do not have to add these; they are already here.'),
+        h('div', { class: 'faint' }, 'Screen things — look away, sit straight, and the one that comes by itself when a distraction is on screen. They pop up on the PC while you use it (Curio desktop open), never on WhatsApp.'),
         ...pc.map(row)));
   };
   function nudgeForm(n) {
     const text = inp(n.text, 'e.g. Sit up straight'); const brief = h('textarea', { class: 'inp', rows: 4, placeholder: 'Brief for the AI — what this is for and when / how to remind you' }, n.brief || '');
     const kind = h('select', { class: 'inp' }, [['timer', 'Every few minutes'], ['at', 'Once a day at a time'], ['drift', 'By itself, when a distraction is on the PC screen']].map(([k, t]) => h('option', { value: k, selected: (n.kind || 'timer') === k }, t)));
     const every = inp(n.every || 40, '', 'number'), st = inp(n.start || '10:00', '', 'time'), en = inp(n.end || '23:30', '', 'time');
-    const where = h('select', { class: 'inp' }, [[0, 'On my phone too (and on the PC)'], [1, 'On the PC only — while I am using it']].map(([k, t]) => h('option', { value: k, selected: (n.active_only ? 1 : 0) === k }, t)));
+    const where = h('select', { class: 'inp' }, [[2, 'On WhatsApp only'], [0, 'On WhatsApp and on the PC'], [1, 'On the PC only — while I am using it']].map(([k, t]) => h('option', { value: k, selected: (n.active_only === undefined ? 1 : +n.active_only) === k }, t)));
     const syncWhere = () => { if (kind.value === 'drift') where.value = '1'; where.disabled = kind.value === 'drift'; }; kind.addEventListener('change', syncWhere); syncWhere();
     const btns = [['Save', 'primary', () => act('nudge_save', { nudge: { id: n.id, text: text.value, brief: brief.value, kind: kind.value, every: +every.value, start: st.value, end: en.value, active_only: +where.value, enabled: n.id ? n.enabled : 1, days: n.days ? JSON.parse(n.days) : [0, 1, 2, 3, 4, 5, 6] } }, 'Saved')]];
     if (n.id) btns.unshift(['Delete', 'danger', () => confirm('Delete this nudge?') ? act('nudge_delete', { id: n.id }, 'Deleted') : false]);
     sheet(n.id ? 'Edit nudge' : 'New nudge', h('div', {}, field('Title', text), field('Brief for the AI', brief), field('When', kind), h('div', { class: 'grid2' }, field('Every (min)', every), h('div', {})),
       h('div', { class: 'grid2' }, field('From', st), field('To', en)), field('Where', where),
-      h('div', { class: 'faint' }, 'For “once a day”, From is the time it comes. The brief tells the AI on the PC how to word it and when to be strict.')), btns);
+      h('div', { class: 'faint' }, 'For “once a day”, From is the time it comes. The brief tells the AI how to word it and when to be strict — on the PC and on WhatsApp.')), btns);
   }
 
   // ── a Docs page, opened right here (Docs = the Notion-like part; it used to be called Pages) ──

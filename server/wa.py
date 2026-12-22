@@ -388,11 +388,19 @@ def _write_ctx(st=None):
             try: res[k] = f.result() or ''
             except Exception as e: res[k] = {'tracker': f'(Tracker not readable: {e})', 'fin': f'(Finance not readable: {e})'}.get(k, '')
     out = []
+    # 10.88: what Curio itself said last — the user's message is almost always an answer to it ("reverse hui hai" after a bank question)
+    said = [v for v in list(((st or {}).get('sent_ids') or {}).values())[-4:] if v]
+    if said: out.append('WHAT CURIO LAST SENT THE USER ON WHATSAPP (newest last) — read the user\'s message as a reply to the newest one first: ' +
+                        ' ||| '.join(x.replace('\n', ' / ')[:260] for x in said) +
+                        '. Example: after a bank question, "reverse ho gaya / reverse hui hai / refund aa gaya" means that payment was reversed → @@BANK with "as": "reversal". '
+                        '"tension not" = "no tension", not stress. Answer the actual point; do not ask how they feel unless they talk about feelings.')
+    if res['bank']: out.append(res['bank'])
+    out.append('WHATSAPP STYLE: reply like a friend in chat — 1 to 4 short lines, easy words, English + Roman Urdu mix; vary how you start and phrase things '
+               '(never the same opening twice in a row); no long lists unless asked.')
     if res['docs']: out.append(res['docs'])
     rem = [x for x in (st or {}).get('reminders', []) if time.time() - x['ts'] < 6 * 3600]
     if rem: out.append('Reminders Curio sent on WhatsApp lately (newest last; a short "done"/"yes" usually means the newest one): ' +
                        '; '.join(f"{x['title']} ({x['kind']} id {x['id']}, {datetime.fromtimestamp(x['ts'], PK):%H:%M}{', answered' if x.get('answered') else ''})" for x in rem[-6:]))
-    if res['bank']: out.append(res['bank'])
     m = (st or {}).get('last_media')
     if m and time.time() - m['ts'] < 7200: out.append(f"Last picture/file the user sent: {m['name']} ({int((time.time() - m['ts']) / 60)} min ago) — attach it with \"image\": true")
     out += [x for x in (res['tracker'], res['fin'], res['dbs']) if x]
@@ -830,17 +838,68 @@ def _answer(c, q):
     return n
 
 
+FRESH_SYSTEM = """You write WhatsApp reminders from the user's own app (Curio) to the user — like a close friend texting, not a robot.
+Rules:
+- One message per numbered item, 1-2 short lines, easy words. Mix English and Roman Urdu naturally (never Urdu script).
+- Every message must feel different: change the opening, the sentence shape and the tone (playful, calm, short, a small question…). Never start two of them the same way, and never repeat the wording of the "recently sent" lines.
+- Keep the thing itself clear and exact: the task / check-in / habit name must appear (you may shorten very long names). Keep any time given.
+- For a task or check-in, end with a light hint that a short reply like "done" works — say it differently each time.
+- For a nudge with a brief, follow the brief (when / how to remind, tone). If the brief says it is not the moment now, write SKIP for that number.
+- At most one emoji, and not ⏰ every time; sometimes none.
+- Never invent facts, numbers or advice that were not given.
+Reply ONLY with the numbered lines, like:
+1. ...
+2. ..."""
+
+
+def _fresh(items, st):
+    """10.88: the AI words each reminder fresh (short, friendly, never the same pattern). {index: text | 'SKIP'}; {} when the AI is off or slow."""
+    import threading
+    try:
+        briefs = {}
+        if any(k == 'nudge' for _, _, k, _ in items):
+            import tracker
+            briefs = {n['id']: (n.get('brief') or '').strip() for n in tracker.call('nudges', {})}
+        now = datetime.now(PK)
+        lines = []
+        for i, (t, b, k, r) in enumerate(items, 1):
+            kind = {'habit': 'check-in', 'task': 'task', 'nudge': 'nudge', 'sleep_ask': 'morning sleep question', 'quit': 'quit-habit support'}.get(k, k or 'reminder')
+            lines.append(f"{i}. [{kind}] {t}" + (f" — {b}" if b else '') + (f" (brief: {briefs.get(r)[:400]})" if k == 'nudge' and briefs.get(r) else ''))
+        recent = (st.get('recent_out') or [])[-8:]
+        prompt = (f"Now: {now:%A %H:%M}, Pakistan.\nItems:\n" + '\n'.join(lines) +
+                  ('\n\nRecently sent (do not repeat these patterns):\n' + '\n'.join('- ' + x for x in recent) if recent else ''))
+    except Exception as e:
+        print('fresh prep', e, flush=True); return {}
+    box = {}
+
+    def go():
+        try: box['t'] = ai.respond([{'role': 'user', 'content': prompt}], FRESH_SYSTEM, effort='low')[0]
+        except Exception as e: box['e'] = str(e)[:200]
+    th = threading.Thread(target=go, daemon=True); th.start(); th.join(20)
+    if 'e' in box: print('fresh', box['e'], flush=True)
+    out = {}
+    for ln in (box.get('t') or '').splitlines():
+        m = re.match(r'^\s*(\d{1,2})[.)]\s*(.+?)\s*$', ln)
+        if m and 1 <= int(m.group(1)) <= len(items): out[int(m.group(1))] = m.group(2)
+    return out
+
+
 def remind(items):
     """Tracker reminders → also WhatsApp, while it is free (within 24 h of your last message there).
     10.80: each one is remembered (what / which id), so a plain "done" afterwards marks exactly that one."""
     c = _cloud(); st = _st()
     if not c or not items or not st.get('owner') or time.time() - (st.get('last_in_ts') or 0) > 23.5 * 3600: return 0
     n = 0; day = datetime.now(PK).strftime('%Y-%m-%d')
-    for it in items[:5]:
-        t, b, kind, ref = (list(it) + [None, None])[:4]
+    items = [(list(it) + [None, None])[:4] for it in items[:5]]
+    fresh = _fresh(items, st)                                       # 10.88: worded fresh each time; the plain text if the AI is off
+    for i, (t, b, kind, ref) in enumerate(items, 1):
         try:
+            msg = fresh.get(i) or ''
+            if msg.strip().upper() == 'SKIP' and kind == 'nudge': continue
+            if not msg or msg.strip().upper() == 'SKIP': msg = '⏰ ' + t + (f'\n{b}' if b else '')
             before = set(st.get('sent_ids', {}))
-            cloud_send(c, st['owner'], '⏰ ' + t + (f'\n{b}' if b else ''), st); n += 1
+            cloud_send(c, st['owner'], msg, st); n += 1
+            st.setdefault('recent_out', []).append(msg[:160]); del st['recent_out'][:-10]
             if kind in ('habit', 'task') and ref:
                 meta = {'kind': kind, 'id': ref, 'title': t, 'day': day, 'ts': time.time()}
                 st.setdefault('reminders', []).append(meta); del st['reminders'][:-12]
@@ -863,7 +922,28 @@ def set_groq(a):
     ai.kv_set('groq_key', k or None, secret=True); return status()
 
 
-OPS = {'set_groq': set_groq, 'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'subscribe': subscribe, 'forget_cloud': forget_cloud}
+def set_photo(a):
+    """10.88: the WhatsApp number's profile picture (JPEG/PNG, sent from the signed-in page as base64) — Meta's resumable upload, then the business profile"""
+    import base64
+    c = _cloud()
+    if not c: raise ValueError('WhatsApp is not connected.')
+    raw = base64.b64decode(str(a.get('b64') or '').split(',')[-1]); mime = a.get('mime') or 'image/jpeg'
+    if not raw or len(raw) > 5_000_000: raise ValueError('Picture missing or too big (max 5 MB).')
+    app = _g('GET', '/app', c['token']).get('id')
+    if not app: raise ValueError('Meta did not tell the app id.')
+    up = _g('POST', f'/{app}/uploads?file_length={len(raw)}&file_type={urllib.parse.quote(mime)}', c['token'])
+    req = urllib.request.Request(GRAPH + '/' + up['id'], data=raw, method='POST',
+                                 headers={'Authorization': f"OAuth {c['token']}", 'file_offset': '0', 'Content-Type': mime, 'User-Agent': 'Curio-Web'})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r: h = json.loads(r.read() or b'{}').get('h')
+    except urllib.error.HTTPError as e: raise ValueError(f'Upload refused: {(e.read() or b"")[:300].decode("utf-8", "replace")}') from None
+    body = {'messaging_product': 'whatsapp', 'profile_picture_handle': h}
+    if a.get('about'): body['about'] = str(a['about'])[:139]
+    _g('POST', f"/{c['phone_id']}/whatsapp_business_profile", c['token'], body)
+    return _g('GET', f"/{c['phone_id']}/whatsapp_business_profile?fields=about,profile_picture_url", c['token'])
+
+
+OPS = {'set_photo': set_photo, 'set_groq': set_groq, 'status': status, 'set_key': set_key, 'forget': forget, 'set_cloud': set_cloud, 'subscribe': subscribe, 'forget_cloud': forget_cloud}
 
 
 def call(op, args):

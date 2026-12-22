@@ -1839,9 +1839,16 @@ def nudges(c):
     return [dict(r) for r in c.execute('SELECT * FROM nudges ORDER BY kind, id')]
 
 
+def _where(v):
+    """10.88: where a nudge comes — 1 = PC only (while using it), 0 = PC + WhatsApp, 2 = WhatsApp only"""
+    try: v = int(v)
+    except (TypeError, ValueError): v = 1 if v else 0
+    return v if v in (0, 1, 2) else 1
+
+
 def save_nudge(c, n):
     v = (n['text'].strip()[:200], int(n.get('every') or 45), n.get('start') or '10:00', n.get('end') or '23:30', json.dumps(n.get('days') or list(range(7))),
-         n.get('kind') or 'timer', 1 if n.get('active_only', 1) else 0, 1 if n.get('enabled', 1) else 0, (n.get('brief') or '').strip()[:2000])
+         n.get('kind') or 'timer', _where(n.get('active_only', 1)), 1 if n.get('enabled', 1) else 0, (n.get('brief') or '').strip()[:2000])
     if n.get('id'): c.execute('UPDATE nudges SET text=?, every=?, start=?, end=?, days=?, kind=?, active_only=?, enabled=?, brief=? WHERE id=?', v + (n['id'],))
     else: c.execute('INSERT INTO nudges(text, every, start, end, days, kind, active_only, enabled, brief) VALUES(?,?,?,?,?,?,?,?,?)', v)
     c.commit()
@@ -1850,12 +1857,13 @@ def save_nudge(c, n):
 def delete_nudge(c, nid): c.execute('DELETE FROM nudges WHERE id=?', (nid,)); c.commit()
 
 
-def due_nudges(c, at=None, active=True):
+def due_nudges(c, at=None, active=True, phone=False):
     """timer nudges whose turn has come (inside their hours, on their days)"""
     at = at or now(); hm_ = at.strftime('%H:%M'); out = []
     for n in nudges(c):
         if not n['enabled'] or n['kind'] not in ('timer', 'at') or at.weekday() not in json.loads(n['days'] or '[]'): continue
-        if n['active_only'] and not active: continue
+        if n['active_only'] == 2 and not phone: continue                # 10.88: WhatsApp only — never on the PC
+        if n['active_only'] == 1 and not active: continue
         last = datetime.fromisoformat(n['last']) if n['last'] else None
         if n['kind'] == 'at':                                    # once a day, from its time until 3 hours later
             if n['start'] <= hm_ and (at - at.replace(hour=int(n['start'][:2]), minute=int(n['start'][3:5]))).total_seconds() < 3 * 3600 \
