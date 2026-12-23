@@ -97,6 +97,7 @@ svg { flex: none; }
 .src.flash { box-shadow: 0 0 0 3px var(--accent-soft2); border-color: var(--accent); }
 .src .th { width: 44px; height: 44px; border-radius: 9px; flex: none; display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 14px; background: var(--card2); overflow: hidden; position: relative; }
 .src .th img { width: 100%; height: 100%; object-fit: cover; }
+.src .th .v { position: absolute; right: 3px; bottom: 3px; font-size: 9px; background: rgba(0, 0, 0, .55); color: #fff; border-radius: 4px; padding: 0 3px; }
 .src .th .k { position: absolute; left: 3px; top: 3px; font-size: 9px; background: rgba(0, 0, 0, .55); color: #fff; border-radius: 4px; padding: 0 3px; }
 .src .tx { min-width: 0; flex: 1; }
 .src .tt { font-weight: 600; font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }

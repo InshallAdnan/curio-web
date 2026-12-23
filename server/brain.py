@@ -326,14 +326,15 @@ def profile(fresh=False):
         s = saves.stats()
         if not s['total']: return 'Saves library: not online yet (the desktop app sends it while it is open).'
         last = datetime.fromtimestamp(s['last']).strftime('%Y-%m-%d') if s.get('last') else '?'
-        return (f"Saves library: {s['total']} saves (Instagram, Pinterest, YouTube, Behance, X, LinkedIn, Facebook), newest came in {last}. "
-                'Collections: ' + ', '.join(f'{c} ({n})' for c, n in s['collections'][:30]))
+        return (f"Saves library (his saved posts, reels, videos and pins from Instagram, Pinterest, YouTube, Behance, X, LinkedIn, Facebook — when he says "
+                f"media, reels, saves, posts, videos or inspiration he means THIS): {s['total']} saves, newest came in {last}. "
+                'Biggest collections: ' + ', '.join(f'{c} ({n})' for c, n in s['collections'][:30]) + ' — all collections: @@LOOK {"in":"collections"}.')
 
     def p_notes():
         s = notes_stats()
         line = f"Docs: {s['pages']} pages and entries"
         if s['journal']: line += f"; journal (My Diary / My Journal): {s['journal']} entries from {s['journal_from']} to {s['journal_to']}"
-        if s['places']: line += '. Biggest places: ' + ', '.join(f'{p} ({n})' for p, n in s['places'])
+        if s['places']: line += '. Biggest Docs databases (these are Docs pages, not his saves): ' + ', '.join(f'{p} ({n})' for p, n in s['places'])
         return line
 
     def p_money():
@@ -381,21 +382,56 @@ class Box:
         self.sources.append({'n': n, 'kind': kind, **card}); self.seen[key] = n; return n
 
 
-def _fmt_saves(rows, box):
+_BULK = {'end': None}
+
+
+def _bulk_end():
+    """saves that came in during the first days of the library have no real 'saved on' day (the whole library was read then)"""
+    if _BULK['end'] is None:
+        try:
+            import saves
+            r = saves._db([('SELECT MIN(saved) FROM lib_text', ())])[0].rows[0][0]
+            _BULK['end'] = (datetime.fromtimestamp(r) + timedelta(days=5)).strftime('%Y-%m-%d') if r else ''
+        except Exception: _BULK['end'] = ''
+    return _BULK['end']
+
+
+def _day(r):
+    d = r.get('saved_day') or ''
+    return '' if d and _bulk_end() and d <= _bulk_end() else d
+
+
+def _real_title(r):
+    """'Sĕlf Ľove · 2026-11-17' is a placeholder (the post had no words), not a title"""
+    t = (r.get('title') or '').strip(); c = r.get('collection') or ''
+    m = re.fullmatch(r'(.{0,80}) · \d{4}-\d\d-\d\d', t)
+    return '' if m and m.group(1) in (c, c.split(' › ')[-1]) else t
+
+
+def _fmt_saves(rows, box, compact=False):
     if not rows: return 'No saves matched.'
     out = []
     for r in rows:
+        r = dict(r, saved_day=_day(r), title=_real_title(r))
+        if compact:
+            n = box.add('save', r['pk'], {'pk': r['pk'], 'platform': r.get('platform'), 'url': r.get('url'), 'title': (r.get('title') or r.get('caption') or '')[:140],
+                                           'author': r.get('author') or '', 'collection': r.get('collection') or '', 'day': r['saved_day'], 'media': r.get('kind') or '',
+                                           **({'thumb': f"https://i.ytimg.com/vi/{r['item_id']}/mqdefault.jpg"} if r.get('platform') == 'youtube' else {})})
+            txt = (r.get('summary') or r.get('title') or r.get('caption') or '(no words saved with it)').replace('\n', ' ')[:150]
+            out.append(f"[{n}] {r.get('platform')}{' ' + r['kind'] if r.get('kind') else ''} · {r.get('collection') or '-'}{' · saved ' + r['saved_day'] if r['saved_day'] else ''} · {txt}")
+            continue
         n = box.add('save', r['pk'], {'pk': r['pk'], 'platform': r.get('platform'), 'url': r.get('url'), 'title': (r.get('title') or r.get('caption') or '')[:140],
                                        'author': r.get('author') or '', 'collection': r.get('collection') or '', 'day': r.get('saved_day') or '',
                                        'snippet': re.sub(r'[⟦⟧]', '', r.get('snippet') or '')[:220],
                                        **({'thumb': f"https://i.ytimg.com/vi/{r['item_id']}/mqdefault.jpg"} if r.get('platform') == 'youtube' else {})})
-        bits = [f"[{n}] id={r['pk']} · {r.get('platform')} · saved {r.get('saved_day')} · collection: {r.get('collection') or '-'}" + (f" · by {r['author']}" if r.get('author') else '')]
+        bits = [f"[{n}] id={r['pk']} · {r.get('platform')}{' ' + r['kind'] if r.get('kind') else ''} · saved {r.get('saved_day') or 'early (exact day unknown)'} · collection: {r.get('collection') or '-'}" + (f" · by {r['author']}" if r.get('author') else '')]
         if r.get('title'): bits.append('Title: ' + r['title'][:200])
         cap = r.get('caption') or ''
         if cap and cap[:80] != (r.get('title') or '')[:80]: bits.append('Caption: ' + cap[:300])
         if r.get('summary'): bits.append('Summary: ' + r['summary'][:300])
         if r.get('snippet'): bits.append('Matched: ' + re.sub(r'[⟦⟧]', '', r['snippet'])[:240])
         if r.get('note'): bits.append('His note: ' + r['note'][:200])
+        if not r.get('title') and not cap and not r.get('summary'): bits.append('(no words saved with this one — only its collection is known)')
         out.append('\n'.join(bits))
     return '\n\n'.join(out)
 
@@ -417,17 +453,22 @@ def _look(j, box):
     kind = str(j.get('in') or j.get('tool') or '').lower()
     try:
         if kind in ('saves', 'save_search', 'library'):
+            n = min(int(j.get('n') or 12), 25)
             rows = saves.search({'q': j.get('q') or '', 'since': j.get('since'), 'until': j.get('until'), 'collection': j.get('collection'), 'platform': j.get('platform'),
-                                 'limit': min(int(j.get('n') or 8), 15)})
-            box.looked.append('Saves: ' + (j.get('q') or j.get('collection') or 'latest') + (f" ({j.get('since')}…{j.get('until') or ''})" if j.get('since') else ''))
-            return 'Saves found:\n' + _fmt_saves(rows, box)
+                                 'kind': j.get('kind'), 'limit': n})
+            box.looked.append('Saves: ' + (j.get('q') or j.get('collection') or 'latest')[:40] + (f" ({j.get('since')}…{j.get('until') or ''})" if j.get('since') else ''))
+            return 'Saves found (best first; pick only the ones that really fit):\n' + _fmt_saves(rows, box, compact=n > 8)
+        if kind == 'collections':
+            cs = saves.collections({'q': j.get('q') or ''})
+            box.looked.append('Collections')
+            return 'Collections (name · saves · videos):\n' + '\n'.join(f'{c} · {n} · {v}' for c, n, v in cs[:200])
         if kind == 'save':
             r = saves.get({'pk': j.get('id') or j.get('pk')})
             if not r: return 'That save is not online.'
             n = box.add('save', r['pk'], {'pk': r['pk'], 'platform': r['platform'], 'url': r['url'], 'title': (r.get('title') or r.get('caption') or '')[:140],
-                                           'author': r.get('author') or '', 'collection': r.get('collection') or '', 'day': r.get('saved_day') or ''})
+                                           'author': r.get('author') or '', 'collection': r.get('collection') or '', 'day': _day(r)})
             box.looked.append('Opened a save')
-            return (f"[{n}] {r['platform']} save · saved {r.get('saved_day')} · {r.get('url')}\nTitle: {r.get('title')}\nCaption: {(r.get('caption') or '')[:1500]}\n"
+            return (f"[{n}] {r['platform']} save · saved {_day(r) or 'early (exact day unknown)'} · {r.get('url')}\nTitle: {r.get('title')}\nCaption: {(r.get('caption') or '')[:1500]}\n"
                     f"What is said in it: {(r.get('transcript') or '-')[:6000]}\nText on the picture: {(r.get('ocr') or '-')[:2000]}\nSummary: {r.get('summary') or '-'}\n"
                     f"Steps: {(r.get('steps') or '-')[:1500]}\nTags: {r.get('tags') or '-'}\nHis note: {r.get('note') or '-'}")
         if kind in ('notes', 'pages', 'journal', 'docs'):
@@ -475,6 +516,7 @@ def _look(j, box):
 
 
 _LOOK = re.compile(r'@@LOOK\s*(\{.*?\})\s*(?=@@|\n|$)', re.S)
+_PROMISE = re.compile(r"(search (kar|kr)(ta|ti|un|oon|unga|ungi|engy|enge)|dhoond(ta|ti|unga|ungi| raha| rahi)|check (kar|kr)(ta|ti|unga|ungi)|nikaal(ta|ti|unga)|let me (search|look|check|find)|i'?ll (search|look|check|find)|i will (search|look|check|find)|searching (now|for))", re.I)
 
 
 def _looks(text):
@@ -506,7 +548,8 @@ a limit: never say you can only help with saves or money.
 
 LOOKING THINGS UP. "ABOUT INSHALL" below is always there, and "FROM YOUR CURIO" when Curio already found something. When the answer
 needs more of his data, reply with ONLY look-up lines (no other words), one per line; Curio runs them and sends you the results:
-@@LOOK {"in":"saves","q":"book writing","since":"YYYY-MM-DD","until":"YYYY-MM-DD","collection":"","platform":"","n":8}
+@@LOOK {"in":"saves","q":"book writing","since":"YYYY-MM-DD","until":"YYYY-MM-DD","collection":"","platform":"","kind":"video","n":12}
+@@LOOK {"in":"collections","q":"self life"}                   ← his collections (names matched loosely), with how many saves / videos
 @@LOOK {"in":"save","id":"instagram:ABC123"}                ← one save in full: what is said in it, text on the picture, steps
 @@LOOK {"in":"notes","q":"…","since":"YYYY-MM-DD","until":"YYYY-MM-DD","n":6}   ← Docs pages and journal entries
 @@LOOK {"in":"journal","q":"…","since":"","until":""}         ← only journal / diary entries
@@ -520,7 +563,12 @@ Up to 4 lines at a time, up to 3 rounds. Leave out fields you don't need. q = a 
 (e.g. "book writing kitab likhna author"). "kal" about something saved or done = yesterday. A save's "saved" day = the day it came
 into his library. To find saves by day only, leave q empty and give since/until. Saves are searched by their words (title, caption,
 what is said, text on the picture, collection) — if the first search finds little, try other words or the matching collection.
+Reels / videos → "kind":"video"; pictures / pins → "kind":"image". For a topic ("self improvement reels"), his own collections are the
+best signal: check @@LOOK collections and search inside the 1–2 that fit ("collection":"self love" finds "Sĕlf Ľove"), together with a
+word search — in the same round. Then pick only the saves that truly fit; say honestly when a save has no words saved with it.
 If what you were given already answers it, answer straight away.
+NEVER write that you will search, check or look ("main search karta hoon", "let me look") — either put the @@LOOK lines now, or answer.
+His message may be voice typing in Urdu or Hindi script: understand it, but write look-up words in English / Roman Urdu.
 
 ANSWERING. Start with the direct answer. Cite what you used right after the point: [S1] for saves, [N1] for pages / journal
 entries, exactly as numbered. Never invent saves, entries, numbers or what a page says; if nothing matches, say so and offer the
@@ -539,8 +587,10 @@ def _prefetch(text, recent, box):
     q = text + ' ' + recent
     jobs = {}
     since, until = _range_words(text)
-    if _SAVES_Q.search(q):
-        words = ' '.join(_kw(text))
+    latin = sum(c.isascii() for c in text) >= 0.7 * max(1, len(text))
+    if _SAVES_Q.search(q) and latin:
+        words = ' '.join(re.findall(r"[\w']+", text.lower()))
+        words = ' '.join(w for w in words.split() if w in ('reel', 'reels', 'video', 'videos', 'pin', 'pins') or w not in _STOP)
         def sv():
             r = saves.search({'q': words, 'since': since, 'until': until, 'limit': 10})
             if not r and since and words: r = saves.search({'q': '', 'since': since, 'until': until, 'limit': 12})     # the day alone
@@ -634,10 +684,14 @@ def ask(a):
             return llm(cv, system, model_pick, effort)
 
     answer, usage, model = '', {}, ''
-    fin_looked = 0
+    fin_looked = 0; nudged = False
     for rnd in range(MAX_ROUNDS + 1):
         answer, usage, model = call(convo)
         looks = _looks(answer) if rnd < MAX_ROUNDS else []
+        if not looks and rnd < MAX_ROUNDS and not nudged and _PROMISE.search(answer or ''):
+            nudged = True                                                    # "main search karta hoon" and nothing searched → do it now
+            convo = convo + [{'role': 'assistant', 'content': answer}, {'role': 'user', 'content': 'You said you would search. Do it now: reply with only the @@LOOK lines.'}]
+            continue
         want = None
         if not looks and c['finance']:
             _, _, want = fin_ai.parse(answer)
@@ -669,10 +723,21 @@ def ask(a):
     if a.get('tracker_write'): shown, adds = ai._pull_actions(shown)
     if not shown.strip() and cards: shown = 'Recording this in Finance:'
     if not shown.strip(): shown = 'Sorry — I could not put an answer together. Please ask again.'
-    used = set(re.findall(r'\[([SN]\d+)\]', shown))
+    order = []
+    for m in re.finditer(r'\[([SN]\d+)\]', shown):
+        if m.group(1) not in order and any(x['n'] == m.group(1) for x in box.sources): order.append(m.group(1))
+    remap, cnt = {}, {'S': 0, 'N': 0}
+    for o in order: cnt[o[0]] += 1; remap[o] = f'{o[0]}{cnt[o[0]]}'
+    shown = re.sub(r'\[([SN]\d+)\]', lambda m: f'[{remap[m.group(1)]}]' if m.group(1) in remap else '', shown)
+    shown = re.sub(r'[ \t]+([.,;:!?])', r'\1', shown)
+    for x in box.sources:
+        if x['n'] in remap: x['n'] = remap[x['n']]
+        else: x['n'] = '_' + x['n']
+    box.sources.sort(key=lambda x: (x['n'][0] == '_', x['n'][0], int(re.sub(r'\D', '', x['n']) or 0)))
+    used = set(remap.values())
     kinds = {'save' if u[0] == 'S' else 'note' for u in used}
     box.looked = [x.split(':', 2)[2] if x.startswith('pre:') else x for x in box.looked if not x.startswith('pre:') or x.split(':', 2)[1] in kinds or (x.split(':', 2)[1] == 'save' and re.search(r'save|reel|post', text, re.I))]
-    sources = [s for s in box.sources if s['n'] in used] or ([s for s in box.sources if s['kind'] == 'save'][:6] if re.search(r'save|reel|post', text, re.I) else [])
+    sources = [s for s in box.sources if s['n'] in used]
     now = time.time()
     msgs = msgs + [{'role': 'user', 'content': text, 'ts': now},
                    {'role': 'assistant', 'content': shown, 'ts': time.time(), 'model': model,

@@ -28,7 +28,7 @@
   }
   // talk to the shell around this page (web) or to the desktop app (desk)
   const go = (to, extra = {}) => {
-    if (DESK) { location.href = 'curio://open?' + new URLSearchParams({ to, ...extra }).toString(); return; }
+    if (DESK) { console.log('CURIO:' + JSON.stringify({ to, ...extra })); return; }      // the desktop app listens (no page change)
     if (inFrame) window.parent.postMessage({ curio: 'go', to, ...extra }, location.origin); else location.href = '/#/' + to;
   };
   const openPage = (id) => go('pages', { doc: id });
@@ -244,9 +244,10 @@
   function srcCard(s) {
     let th;
     if (s.kind === 'save') {
-      th = h('div', { class: 'th p-' + (s.platform || '') }, s.thumb ? h('img', { src: s.thumb, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : PLAT[s.platform] || '•', s.thumb ? h('span', { class: 'k' }, PLAT[s.platform] || '') : null);
+      th = h('div', { class: 'th p-' + (s.platform || '') }, s.thumb ? h('img', { src: s.thumb, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : PLAT[s.platform] || '•',
+        s.thumb ? h('span', { class: 'k' }, PLAT[s.platform] || '') : null, s.media === 'video' ? h('span', { class: 'v' }, '▶') : null);
     } else th = h('div', { class: 'th p-note' }, s.icon || '📄');
-    const meta = s.kind === 'save' ? [s.collection, s.author ? '@' + s.author : '', s.day ? 'saved ' + s.day : ''].filter(Boolean).join(' · ') : [s.where, s.day].filter(Boolean).join(' · ');
+    const meta = s.kind === 'save' ? [s.media === 'video' ? 'Video' : '', s.collection, s.author ? '@' + s.author : '', s.day ? 'saved ' + s.day : ''].filter(Boolean).join(' · ') : [s.where, s.day].filter(Boolean).join(' · ');
     const a = h('a', { class: 'src', 'data-n': s.n, title: s.snippet || s.title || '' }, th, h('div', { class: 'tx' }, h('div', { class: 'tt' }, h('b', { style: 'color:var(--accent);margin-right:5px' }, s.n.slice(1)), s.title || (s.kind === 'save' ? 'Saved post' : 'Page')), h('div', { class: 'mt' }, meta)));
     a.onclick = (e) => { e.preventDefault(); if (s.kind === 'save') openSave(s); else openPage(s.id); };
     return a;
