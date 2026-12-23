@@ -538,7 +538,7 @@ def _prefetch(text, recent, box):
             if not r and since and words: r = saves.search({'q': '', 'since': since, 'until': until, 'limit': 12})     # the day alone
             return r
         jobs['saves'] = sv
-    if _NOTES_Q.search(q) or (not _SAVES_Q.search(q) and len(_kw(text)) >= 2):
+    if _NOTES_Q.search(q) or (not _SAVES_Q.search(q) and re.search(r'\b(mera|meri|mere|maine|mene|my|i|me|hum|humne)\b', text, re.I) and len(_kw(text)) >= 2):
         jobs['notes'] = lambda: notes_search({'q': text, 'n': 5, 'journal': bool(re.search(r'journal|diary', q, re.I))})
     if ai._TRACK.search(text) or ai._TRACK.search(recent):
         jobs['tracker'] = lambda: ai._tracker_context(q)
@@ -552,12 +552,12 @@ def _prefetch(text, recent, box):
     parts = []
     if res.get('saves'):
         parts.append('Saves that may match' + (f' (saved {since}…{until})' if since else '') + ':\n' + _fmt_saves(res['saves'], box))
-        box.looked.append('Saves: ' + (' '.join(_kw(text)) or 'latest'))
+        box.looked.append('pre:save:Saves: ' + (' '.join(_kw(text)) or 'latest'))
     elif 'saves' in res and since:
         parts.append(f'No saves came in between {since} and {until} with those words.')
     if res.get('notes'):
         good = [r for r in res['notes'] if r.get('snippet')]
-        if good: parts.append('Pages / journal entries that may match:\n' + _fmt_notes(good, box)); box.looked.append('Notes')
+        if good: parts.append('Pages / journal entries that may match:\n' + _fmt_notes(good, box)); box.looked.append('pre:note:Notes')
     if res.get('tracker'): parts.append('Tracker (read only):\n' + res['tracker'])
     return '\n\n'.join(parts)
 
@@ -662,6 +662,8 @@ def ask(a):
     if not shown.strip() and cards: shown = 'Recording this in Finance:'
     if not shown.strip(): shown = 'Sorry — I could not put an answer together. Please ask again.'
     used = set(re.findall(r'\[([SN]\d+)\]', shown))
+    kinds = {'save' if u[0] == 'S' else 'note' for u in used}
+    box.looked = [x.split(':', 2)[2] if x.startswith('pre:') else x for x in box.looked if not x.startswith('pre:') or x.split(':', 2)[1] in kinds or (x.split(':', 2)[1] == 'save' and re.search(r'save|reel|post', text, re.I))]
     sources = [s for s in box.sources if s['n'] in used] or ([s for s in box.sources if s['kind'] == 'save'][:6] if re.search(r'save|reel|post', text, re.I) else [])
     now = time.time()
     msgs = msgs + [{'role': 'user', 'content': text, 'ts': now},
