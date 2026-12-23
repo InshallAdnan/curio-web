@@ -232,7 +232,9 @@
     put(L, mini, h('div', { class: 'sec' }, h('span', {}, 'Finance')), srcRows,
       h('div', { class: 'sec' }, h('span', {}, 'Docs databases'), h('button', { title: 'Add a Docs database as a calendar', onclick: openPicker }, '+')),
       pageRows.length ? pageRows : h('div', { class: 'hint' }, 'No Docs database here yet.\nClick + to pick one from Docs, or paste\nits link (view menu › Copy link to view).'),
-      trkRows.length ? [h('div', { class: 'sec' }, h('span', {}, 'Tracker')), trkRows] : null);
+      trkRows.length ? [h('div', { class: 'sec' }, h('span', {}, 'Tracker')), trkRows,
+        h('div', { class: 'src' + (D.missed ? ' on' : ''), style: { '--c': '#9ca3af' }, title: 'Off: a time that has passed shows only what you did. On: missed and skipped ones too.',
+          onclick: async () => { await trk('cal_missed', { on: !D.missed }).catch(x => toast(x.message)); load(); } }, h('span', { class: 'box' }), h('span', { class: 'nm' }, 'Show missed'))] : null);
   }
   function pageMenu(at, c) {
     const D = S.data, names = ['Blue', 'Pink', 'Green', 'Yellow', 'Purple', 'Teal', 'Orange', 'Grey'];

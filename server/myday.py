@@ -941,7 +941,7 @@ def calendar_events(start, end, con=None):
                 out.append(dict(id=f"myday:focus:{s_['id']}", source='myday', mgroup='focus', record_id=s_['task_id'], date=st.date(), start=st, end=en, all_day=False,
                                 title=f"Focus · {s_['title']}", color='#f2602d33', ink='#f2602d', readonly=False, mkind='focus', mid=s_['id'], calendar='Tracker · Focus', detail=''))
         if setting(c, 'calendar') != '1': return out
-        ar = {a['id']: a for a in areas(c, True)}
+        ar = {a['id']: a for a in areas(c, True)}; keep_missed = setting(c, 'cal_missed') == '1'
         for t in tasks(c):
             if not t['day']: continue
             d = date.fromisoformat(t['day'])
@@ -952,6 +952,7 @@ def calendar_events(start, end, con=None):
                 h, m = map(int, t['time'].split(':')); s = datetime(d.year, d.month, d.day, h, m)
                 e = s + timedelta(minutes=int(t['minutes'] or 30)); allday = False
             else: s, e, allday = datetime(d.year, d.month, d.day), None, True
+            if not keep_missed and not t['done_at'] and ((e or s + timedelta(days=1)) <= now()): continue   # 10.89: a passed plan not done → off
             out.append(dict(id=f"myday:{t['id']}", source='myday', mgroup=f"area:{t['area_id'] or 0}", record_id=t['id'], date=d, start=s, end=e, all_day=allday,
                             title=('✓ ' if t['done_at'] else '') + t['title'], color=col + '33', ink=col, readonly=False, mkind='task', mid=t['id'],
                             calendar='Tracker · ' + (a.get('name') or 'Tasks'), detail=repeat_text(t['repeat']) if setting(c, 'task_repeat') == '1' else ''))
@@ -2241,6 +2242,7 @@ def task_events(c, start, end, area=None):
 def habit_events(c, start, end, ar=None):
     """check-ins and habits that have a time, as blocks on each day they are due (that day's own plan and times)"""
     ar = ar if ar is not None else {a['id']: a for a in areas(c, True)}; out = []
+    keep_missed = setting(c, 'cal_missed') == '1'; nw = now()       # 10.89: a time that has passed shows only what was done
     hs = [_habit(c, r) for r in c.execute("SELECT * FROM habits WHERE kind='build' ORDER BY sort, id")]
     logs = {(r[0], r[1]): r[2] for r in c.execute('SELECT habit_id, day, state FROM habit_log WHERE day BETWEEN ? AND ?', (iso(start), iso(end)))}
     d = start
@@ -2250,6 +2252,7 @@ def habit_events(c, start, end, ar=None):
             if not p or not p['time'] or d.weekday() not in (p['days'] or list(range(7))): continue
             a_ = datetime.combine(d, datetime.strptime(p['time'], '%H:%M').time()); b_ = a_ + timedelta(minutes=span_minutes(p))
             st = logs.get((h['id'], iso(d))); rt = p.get('routine') or ''
+            if not keep_missed and st != 'done' and (st == 'skip' or b_ <= nw): continue   # skipped / missed → off the calendar
             col = ROUTINE_COLORS.get(rt) or (ar.get(h['area_id']) or {}).get('color') or '#1f9d6b'
             out.append(dict(id=f"myday:habit:{h['id']}:{iso(d)}", source='myday', mgroup='checkins' if rt else 'habits', record_id=None, date=d,
                             start=a_, end=b_, all_day=False, title=('✓ ' if st == 'done' else '') + h['name'], color=col + '33', ink=col,

@@ -334,6 +334,8 @@ def _short_run(by, d, goal):
 OPS = {
     'home': home, 'tasks': tasks, 'task_save': task_save, 'checkins': checkins, 'habit_save': habit_save, 'sleep': sleep_view, 'sleep_save': sleep_save, 'sleep_ask_done': sleep_ask_done, 'sleep_summary': lambda c, a: sleep_summary(c, a['day']),
     'calendar': calendar_events, 'calendar_move': calendar_move,
+    'cal_missed': lambda c, a: M.set_setting(c, 'cal_missed', '1' if a.get('on') else '0') or True,      # 10.89: show missed / skipped check-ins too
+    'cal_missed_get': lambda c, a: M.setting(c, 'cal_missed') == '1',
     'timeline': lambda c, a: M.timeline(c, _d(a.get('day'))),
     'task_done': lambda c, a: M.complete(c, int(a['id']), bool(a.get('on', True))),
     'task_delete': task_delete, 'task_info': task_info,
