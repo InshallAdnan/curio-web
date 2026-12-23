@@ -900,6 +900,8 @@ def remind(items):
             before = set(st.get('sent_ids', {}))
             cloud_send(c, st['owner'], msg, st); n += 1
             st.setdefault('recent_out', []).append(msg[:160]); del st['recent_out'][:-10]
+            try: __import__('brain').log_out(st, msg)               # 10.91: the reminder shows in the WhatsApp tab of Ask AI too
+            except Exception as e: print('log_out', str(e)[:120], flush=True)
             if kind in ('habit', 'task') and ref:
                 meta = {'kind': kind, 'id': ref, 'title': t, 'day': day, 'ts': time.time()}
                 st.setdefault('reminders', []).append(meta); del st['reminders'][:-12]

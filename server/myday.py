@@ -691,13 +691,14 @@ def log_quit(c, hid, kind, trigger='', helped='', note='', when=None):
 def sleeps(c, n=21):
     """newest first; minutes = time asleep (time in bed minus the time it took to fall asleep)"""
     out = []
-    for r in c.execute('SELECT * FROM sleep ORDER BY bed DESC LIMIT ?', (n,)):
+    for r in c.execute('SELECT * FROM sleep ORDER BY bed DESC LIMIT ?', (n * 2 + 10,)):
         d = dict(r); b, w = datetime.fromisoformat(d['bed']), datetime.fromisoformat(d['wake'])
         d['latency'] = int(d.get('latency') or 0)
         try: d['tags'] = json.loads(d.get('tags') or '[]')
         except Exception: d['tags'] = []
         d['in_bed'] = max(0, int((w - b).total_seconds() // 60)); d['minutes'] = max(0, d['in_bed'] - d['latency']); out.append(d)
-    return out
+    real = {night_of(d['bed']) for d in out if not d.get('auto')}           # 10.83: a guessed night is hidden when you told the real one
+    return [d for d in out if not (d.get('auto') and night_of(d['bed']) in real)][:n]
 
 
 def add_sleep(c, bed, wake, quality=3, note='', latency=0, tags=None, sid=None):
@@ -929,7 +930,9 @@ def calendar_events(start, end, con=None):
                 out.append(dict(id=f"myday:plan:{iso(night)}", source='myday', mgroup='sleep', record_id=None, date=b.date(), start=b, end=w, all_day=False,
                                 title="Planned sleep (not logged)", color='#6d5bd01a', ink='#6d5bd0', readonly=False, mkind='sleepplan', mid=iso(night),
                                 calendar='Tracker · Sleep', detail='every night (your usual times) — drag to change this night'))
+            ask = setting(c, 'sleep_ask') == '1'
             for r in sleeps(c, 400):
+                if ask and r.get('auto'): continue                       # 10.83: only the nights you told (WhatsApp / Tracker), no guessed ones
                 b, w = datetime.fromisoformat(r['bed']), datetime.fromisoformat(r['wake']); d = b.date()
                 if start <= d <= end or start <= w.date() <= end:
                     out.append(dict(id=f"myday:sleep:{r['id']}", source='myday', mgroup='sleep', record_id=None, date=d, start=b, end=w, all_day=False,
@@ -1700,7 +1703,7 @@ def usual_ok(c):
 def planned_nights(c, start, end, ahead=0):
     """nights from your template that are not written yet (tonight and the coming ones) — shown in the calendar
     so you can see and drag them; each becomes a real night the next morning (or when you move it)"""
-    if setting(c, 'sleep_auto') != '1' or usual_ok(c): return []
+    if setting(c, 'sleep_auto') != '1' or setting(c, 'sleep_ask') == '1' or usual_ok(c): return []      # 10.83: asked on WhatsApp → no planned blocks
     t = today(); have = {night_of(r['bed']) for r in sleeps(c, 40)}; out = []
     d = max(start - timedelta(days=1), t - timedelta(days=1))
     while d <= min(end, t + timedelta(days=ahead)):

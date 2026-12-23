@@ -627,6 +627,16 @@ def _pull_actions(text):
 
 
 def ask(a):
+    """10.91: the new brain (brain.py: look-ups in saves, journal, money…, sources, follow-ups); the old way below only if it breaks"""
+    import brain
+    try: return brain.ask(a)
+    except AIError: raise
+    except Exception as e:
+        print('brain failed — old Ask AI used:', repr(e)[:300], flush=True)
+        return ask_v1(a)
+
+
+def ask_v1(a):
     import fin, fin_ai
     text = (a.get('text') or '').strip()
     if not text: raise AIError('empty', 'Write a message first.')
@@ -756,6 +766,12 @@ def ask_web(a):
 OPS = {'settings': settings, 'set_cfg': set_cfg, 'status': status, 'start': start, 'finish': finish, 'logout': logout, 'reset': reset,
        'models': models, 'chats': chats, 'chat': chat, 'rename': rename, 'delete': delete, 'ask': ask_web,
        'fin_card': fin_card, 'fin_meta': fin_meta}
+# 10.91: the new Ask AI page (public/ai/) — one chat list for web, desktop and WhatsApp; "Delete" = Archive (nothing deleted for good)
+OPS.update({'chats': lambda a: __import__('brain').chats(a), 'chat': lambda a: __import__('brain').chat(a), 'delete': lambda a: __import__('brain').archive(a),
+            'rename': lambda a: __import__('brain').rename(a), 'pin': lambda a: __import__('brain').pin(a), 'archive': lambda a: __import__('brain').archive(a),
+            'search': lambda a: __import__('brain').chat_search(a), 'import_chats': lambda a: __import__('brain').import_chats(a),
+            'providers': lambda a: __import__('brain').models_info(a), 'set_provider': lambda a: __import__('brain').set_provider(a),
+            'transcribe': lambda a: __import__('brain').transcribe(a)})
 
 
 def call(op, args):
