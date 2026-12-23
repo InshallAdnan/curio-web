@@ -248,7 +248,7 @@
         s.thumb ? h('span', { class: 'k' }, PLAT[s.platform] || '') : null, s.media === 'video' ? h('span', { class: 'v' }, '▶') : null);
     } else th = h('div', { class: 'th p-note' }, s.icon || '📄');
     const meta = s.kind === 'save' ? [s.media === 'video' ? 'Video' : '', s.collection, s.author ? '@' + s.author : '', s.day ? 'saved ' + s.day : ''].filter(Boolean).join(' · ') : [s.where, s.day].filter(Boolean).join(' · ');
-    const a = h('a', { class: 'src', 'data-n': s.n, title: s.snippet || s.title || '' }, th, h('div', { class: 'tx' }, h('div', { class: 'tt' }, h('b', { style: 'color:var(--accent);margin-right:5px' }, s.n.slice(1)), s.title || (s.kind === 'save' ? 'Saved post' : 'Page')), h('div', { class: 'mt' }, meta)));
+    const a = h('a', { class: 'scard', 'data-n': s.n, title: s.snippet || s.title || '' }, th, h('div', { class: 'tx' }, h('div', { class: 'tt' }, h('b', { style: 'color:var(--accent);margin-right:5px' }, s.n.slice(1)), s.title || (s.kind === 'save' ? 'Saved post' : 'Page')), h('div', { class: 'mt' }, meta)));
     a.onclick = (e) => { e.preventDefault(); if (s.kind === 'save') openSave(s); else openPage(s.id); };
     return a;
   }
@@ -322,7 +322,7 @@
     card.addEventListener('click', (e) => {
       const c = e.target.closest('.cite'); if (!c) return; e.preventDefault();
       if (c.dataset.doc) { openPage(c.dataset.doc); return; }
-      const s = card.querySelector(`.src[data-n="${c.dataset.n}"]`); if (s) { s.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); s.classList.add('flash'); setTimeout(() => s.classList.remove('flash'), 1400); }
+      const s = card.querySelector(`.scard[data-n="${c.dataset.n}"]`); if (s) { s.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); s.classList.add('flash'); setTimeout(() => s.classList.remove('flash'), 1400); }
     });
     const wrap = h('div', { class: 'turn' }, h('div', { class: 'ai' + (m.err ? ' err' : '') + (remind ? ' reminder' : '') }, h('div', { class: 'av' }, 'C'), card));
     if (isLast && m.next && m.next.length && cur && cur.src !== 'whatsapp') wrap.append(h('div', { class: 'next' }, m.next.map(q => h('button', { onclick: () => { input.value = q; ask(); } }, q))));
