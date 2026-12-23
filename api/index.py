@@ -174,6 +174,10 @@ def _app(env, start):
             tok = env.get('HTTP_X_CURIO') or ''
             if r.method != 'POST' or not tok: return send('403 Forbidden', {'error': 'bad request'})
             name = path[len('/curio/api/'):]
+            if name == 'cx_prefs':                                        # 10.89: Morrow's settings, one copy for desktop + web
+                import morrow_prefs
+                try: return send('200 OK', {'ok': True, 'value': morrow_prefs.api(r.json())})
+                except ValueError as e: return send('200 OK', {'error': str(e)})
             raw = name in ('vault_read_bytes', 'vault_create_file', 'vault_replace_file')
             try:
                 args = {} if raw else r.json()

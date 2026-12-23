@@ -249,7 +249,12 @@ def ai_card(a):
     return ai.fin_card(a)
 
 
-KEY_OPS = {'push': push, 'lib_save': lib_save, 'lib_board': lib_board, 'log_push': log_push, 'log_pull': log_pull,
+def morrow_prefs(args):
+    import morrow_prefs as mp                                        # 10.89: Morrow's settings, shared with the web
+    return mp.api(args)
+
+
+KEY_OPS = {'morrow_prefs': morrow_prefs, 'push': push, 'lib_save': lib_save, 'lib_board': lib_board, 'log_push': log_push, 'log_pull': log_pull,
            'ai_ask': ai_ask, 'ai_card': ai_card, 'ai_chat': lambda a: __import__('ai').chat(a)}
 
 

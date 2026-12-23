@@ -15,6 +15,26 @@
 window.__CURIO_MORROW__ = { token: (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)), version: 'Curio Web', dataPath: '', web: true };
 fetch('/api/me', { credentials: 'same-origin' }).then(function (r) { if (r.status === 401) location.href = '/api/auth/login'; }).catch(function () {});
 </script>
+<script>(function(){/* Curio 10.89: Morrow's settings are kept once (Curio Web) for desktop + web — set them once, they stay everywhere */
+var K='morrow.preferences',LOCAL=['sidebarWidth','assistantWidth','splitShare','expanded','sidebarOpen','sidebarPeek','canvasSizes','acpFloatingBounds','lastColor','readingMode'];
+function tok(){return (window.__CURIO_MORROW__||{}).token||'x'}
+function strip(o){var r={};for(var k in o)if(LOCAL.indexOf(k)<0)r[k]=o[k];return r}
+function send(p){try{fetch('/curio/api/cx_prefs',{method:'POST',headers:{'Content-Type':'application/json','X-Curio':tok()},body:JSON.stringify({op:'set',prefs:p})})}catch(e){}}
+var cur={};try{cur=JSON.parse(localStorage.getItem(K)||'{}')||{}}catch(e){cur={}}
+var had=false;
+try{var x=new XMLHttpRequest();x.open('POST','/curio/api/cx_prefs',false);x.setRequestHeader('Content-Type','application/json');x.setRequestHeader('X-Curio',tok());x.send('{"op":"get"}');
+  var s=((JSON.parse(x.responseText||'{}').value)||{}).prefs||{};
+  for(var k in s){if(LOCAL.indexOf(k)<0){cur[k]=s[k];had=true}}
+}catch(e){}
+cur.onboarded=true;
+try{localStorage.setItem(K,JSON.stringify(cur))}catch(e){}
+var last=JSON.stringify(strip(cur));
+if(!had)send(strip(cur));
+var set=Storage.prototype.setItem,t=null;
+Storage.prototype.setItem=function(k,v){set.apply(this,arguments);
+  if(k===K&&this===window.localStorage){clearTimeout(t);t=setTimeout(function(){try{var p=strip(JSON.parse(v)),s=JSON.stringify(p);if(s!==last){last=s;send(p)}}catch(e){}},1200)}};
+})();
+</script>
     <script type="module" crossorigin src="./assets/index-y7u0Ulv3.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Dd_uD5pT.js">
     <link rel="modulepreload" crossorigin href="./assets/ui-CVOe1n-p.js">
