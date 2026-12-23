@@ -200,6 +200,11 @@ def _app(env, start):
             b = r.json()
             try: return send('200 OK', {'ok': True, 'data': home.call(b.get('op') or 'summary', b.get('args') or {})})
             except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
+        if path == '/saves':                                              # 10.90: the saves library's text (search for the AI and the app)
+            import saves
+            b = r.json()
+            try: return send('200 OK', {'ok': True, 'data': saves.call(b.get('op'), b.get('args') or {})})
+            except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
         if path == '/bank':
             import bank
             b = r.json()

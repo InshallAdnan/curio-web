@@ -254,7 +254,8 @@ def morrow_prefs(args):
     return mp.api(args)
 
 
-KEY_OPS = {'morrow_prefs': morrow_prefs, 'push': push, 'lib_save': lib_save, 'lib_board': lib_board, 'log_push': log_push, 'log_pull': log_pull,
+KEY_OPS = {'lib_text_push': lambda a: __import__('saves').push(a), 'lib_text_hashes': lambda a: __import__('saves').hashes(a),   # 10.90
+           'morrow_prefs': morrow_prefs, 'push': push, 'lib_save': lib_save, 'lib_board': lib_board, 'log_push': log_push, 'log_pull': log_pull,
            'ai_ask': ai_ask, 'ai_card': ai_card, 'ai_chat': lambda a: __import__('ai').chat(a)}
 
 
