@@ -334,7 +334,7 @@
     api('profile_stats').then(s => { if (s) stat.textContent = s; }).catch(() => {});
     const warn = STATUS && STATUS.state !== 'ready' && (!PROV || PROV.provider === 'chatgpt')
       ? h('div', { class: 'wa-note', style: 'margin:0 0 16px;background:var(--accent-soft);color:var(--accent)' }, 'ChatGPT is not connected yet — ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); go('settings'); } }, 'connect it in Settings › AI models'), '.') : null;
-    const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    const hr = new Date().getHours(), greet = hr < 5 ? 'Still up' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     return h('div', { class: 'hello' }, h('div', { class: 'logo' }, 'C'), h('h1', {}, `${greet}, Inshall`),
       h('p', { class: 'sub' }, 'Ask me anything. I can also search everything in your Curio — saves, journal, Docs, money, Tracker and Calendar — and do things for you.'), warn,
       h('div', { class: 'tiles' },
