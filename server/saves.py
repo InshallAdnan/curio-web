@@ -29,7 +29,7 @@ def _db(stmts, transaction=False):
             if col not in cols:
                 try: r.run([(f'ALTER TABLE lib_text ADD COLUMN {col} TEXT', ())])
                 except Exception: pass
-        if 'coll_n' not in cols: _READY.append('backfill')
+        _READY.append('backfill')                                      # rows still without coll_n get it (once; cheap when none)
         if _FTS[0] is None:
             try:
                 r.run([('CREATE VIRTUAL TABLE IF NOT EXISTS lib_fts USING fts5(pk UNINDEXED, ' + ', '.join(TEXT) +
@@ -59,7 +59,7 @@ def _kind(x):
 
 
 def _backfill(r):
-    rows = r.run([('SELECT pk, collection, platform, transcript, kind FROM lib_text', ())])[0].rows
+    rows = r.run([('SELECT pk, collection, platform, transcript, kind FROM lib_text WHERE coll_n IS NULL', ())])[0].rows
     st = [('UPDATE lib_text SET coll_n=?, kind=COALESCE(NULLIF(kind, \'\'), ?) WHERE pk=?', (norm(c), _kind({'platform': p, 'transcript': t, 'kind': k}), pk))
           for pk, c, p, t, k in rows]
     for i in range(0, len(st), 200): r.run(st[i:i + 200], transaction=True)
