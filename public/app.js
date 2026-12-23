@@ -103,7 +103,7 @@
     else if (k === 'morrow') v = frame('morrow', '/morrow/');
     else if (k === 'home') { v = view('home', () => {}); renderHome(v); }
     else if (k === 'settings') { v = view('settings', () => {}); renderSettings(v); }
-    else if (k === 'ask') v = view('ask', (el) => renderAsk(el));
+    else if (k === 'ask') v = frame('ask', '/ai/index.html?theme=' + theme());          // 10.91: the new Ask AI page (same as in the desktop app)
     else if (k === 'organize') v = view('organize', (el) => renderOrganize(el));
     else { v = view('soon-' + k, (el) => renderSoon(el, k)); }
     for (const x of Object.values(views)) x.classList.toggle('on', x === v);

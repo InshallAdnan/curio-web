@@ -701,8 +701,23 @@ def log_out(st, msg, kind='reminder'):
     except Exception as e: print('log_out', str(e)[:160], flush=True)
 
 
+def profile_stats(a=None):
+    """one short line for the empty Ask AI page"""
+    import saves
+    bits = []
+    try:
+        n = saves.stats()['total']
+        if n: bits.append(f'{n:,} saves')
+    except Exception: pass
+    try:
+        s = notes_stats(); bits.append(f"{s['pages']:,} pages") 
+        if s['journal']: bits.append(f"{s['journal']} journal entries")
+    except Exception: pass
+    return ('Curio can read: ' + ' · '.join(bits)) if bits else ''
+
+
 OPS = {'chats': chats, 'chat': chat, 'pin': pin, 'archive': archive, 'rename': rename, 'search': chat_search, 'import_chats': import_chats,
-       'models': models_info, 'set_provider': set_provider, 'transcribe': transcribe,
+       'models': models_info, 'profile_stats': profile_stats, 'set_provider': set_provider, 'transcribe': transcribe,
        'profile': lambda a: {'text': profile(True)}, 'notes': notes_search,
        'look': lambda a: (lambda b: {'text': _look(a, b), 'sources': b.sources})(Box())}
 

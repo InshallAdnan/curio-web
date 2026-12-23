@@ -771,7 +771,7 @@ OPS.update({'chats': lambda a: __import__('brain').chats(a), 'chat': lambda a: _
             'rename': lambda a: __import__('brain').rename(a), 'pin': lambda a: __import__('brain').pin(a), 'archive': lambda a: __import__('brain').archive(a),
             'search': lambda a: __import__('brain').chat_search(a), 'import_chats': lambda a: __import__('brain').import_chats(a),
             'providers': lambda a: __import__('brain').models_info(a), 'set_provider': lambda a: __import__('brain').set_provider(a),
-            'transcribe': lambda a: __import__('brain').transcribe(a)})
+            'transcribe': lambda a: __import__('brain').transcribe(a), 'profile_stats': lambda a: __import__('brain').profile_stats(a)})
 
 
 def call(op, args):
