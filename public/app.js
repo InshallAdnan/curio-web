@@ -822,6 +822,10 @@
       if (e.origin !== location.origin || !e.data || e.data.curio !== 'go') return;
       if (e.data.to === 'pages' && e.data.doc) openPage(e.data.doc);
       location.hash = '#/' + e.data.to;
+      if (e.data.to === 'ask' && e.data.coach) setTimeout(() => {                 // 10.93: Tracker › Goals › Pipeline → Ask AI › Coach › Goals
+        const f = views.ask && views.ask.querySelector('iframe');
+        try { if (f) f.contentWindow.postMessage({ curio: 'coach', section: e.data.coach }, location.origin); } catch (err) { /* it opens from storage */ }
+      }, 120);
     });
   }
   start();

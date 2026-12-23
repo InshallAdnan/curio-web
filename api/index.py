@@ -158,6 +158,10 @@ def _app(env, start):
             try:                                                      # 10.85: bank emails → WhatsApp questions
                 import bank; out['bank'] = bank.tick()
             except Exception as e: out['bank'] = {'error': str(e)[:200]}
+            try:                                                      # 10.93: the Coach's check-ins (WhatsApp / Coach panel)
+                import coach; out['coach'] = coach.tick()
+                if out['coach'].get('sent') or out['coach'].get('error'): print('coach', json.dumps(out['coach'])[:300], flush=True)
+            except Exception as e: out['coach'] = {'error': str(e)[:200]}
             return send('200 OK', out)
 
         # ── signed in only ──
@@ -208,6 +212,11 @@ def _app(env, start):
             import home
             b = r.json()
             try: return send('200 OK', {'ok': True, 'data': home.call(b.get('op') or 'summary', b.get('args') or {})})
+            except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
+        if path == '/coach':                                              # 10.93: the Coach panel (About me, access, goals pipeline, check-ins)
+            import coach
+            b = r.json()
+            try: return send('200 OK', {'ok': True, 'data': coach.call(b.get('op'), b.get('args') or {})})
             except (ValueError, KeyError, tdb.Conflict) as e: return send('200 OK', {'error': str(e) if not isinstance(e, KeyError) else f'Missing: {e}'})
         if path == '/saves':                                              # 10.90: the saves library's text (search for the AI and the app)
             import saves

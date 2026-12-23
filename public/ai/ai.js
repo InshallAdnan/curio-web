@@ -42,14 +42,14 @@
     mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', stop: 'M7 7h10v10H7z', send: 'M12 19V5M5 12l7-7 7 7',
     menu: 'M4 7h16M4 12h16M4 17h16', chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z', wa: 'M3 21l1.6-4.8A9 9 0 1 1 8 19.6zM8.5 9.5c0 3 3 6 6 6l1.5-1.5-2-1-1 1c-1 0-2.5-1.5-2.5-2.5l1-1-1-2z',
     gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
-    spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', back: 'M15 18l-6-6 6-6',
+    spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', back: 'M15 18l-6-6 6-6', compass: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16 8l-2.5 5.5L8 16l2.5-5.5z',
   };
   const ic = (n, size = 17) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size);
     s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '1.8'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round');
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', P[n] || ''); s.append(p); return s; };
 
   // ── state ──
-  let CHATS = [], TAB = 'chats', cur = null, busy = false, SEARCH = '', FOUND = null, STATUS = null, PROV = null, poll = null;
+  let CHATS = [], TAB = 'chats', cur = null, busy = false, SEARCH = '', FOUND = null, STATUS = null, PROV = null, poll = null, COACH = null;
 
   // ── markdown (small and safe) ──
   const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -124,14 +124,23 @@
     const wa = CHATS.filter(r => r.src === 'whatsapp');
     tabsBox.replaceChildren(
       h('button', { class: TAB === 'chats' ? 'on' : '', onclick: () => { TAB = 'chats'; loadList(); } }, ic('chat', 14), 'Chats'),
-      h('button', { class: TAB === 'whatsapp' ? 'on' : '', onclick: () => { TAB = 'whatsapp'; loadList(); } }, ic('wa', 14), 'WhatsApp', wa.length ? h('span', { class: 'n' }, wa.length) : null));
+      h('button', { class: TAB === 'whatsapp' ? 'on' : '', onclick: () => { TAB = 'whatsapp'; loadList(); } }, ic('wa', 14), 'WhatsApp', wa.length ? h('span', { class: 'n' }, wa.length) : null),
+      h('button', { class: TAB === 'coach' ? 'on' : '', onclick: () => { TAB = 'coach'; loadList(); openCoach(COACH || 'today'); } }, ic('compass', 14), 'Coach'));
     tabsBox.style.display = TAB === 'archived' ? 'none' : '';
     archBtn.classList.toggle('on', TAB === 'archived');
     if (FOUND) {
       listBox.replaceChildren(h('div', { class: 'grp' }, FOUND.length ? 'Found' : 'Nothing found'), ...FOUND.map(r => chatItem(r, r.snippet)));
       return;
     }
-    let rows = TAB === 'whatsapp' ? wa : TAB === 'archived' ? CHATS : CHATS.filter(r => r.src !== 'whatsapp');
+    if (TAB === 'coach' && window.CurioCoach) {                      // 10.93: the Coach — its pages, then the talks with the coach
+      const out = [h('div', { class: 'grp' }, 'Coach')];
+      for (const [k, t, e] of CurioCoach.SECTIONS) out.push(h('div', { class: 'ci' + (COACH === k && !(cur && cur.id) ? ' on' : ''), onclick: () => { openCoach(k); openSide(false); } }, h('span', { class: 'cemoji' }, e), h('div', { class: 't' }, t)));
+      out.push(h('div', { class: 'grp', style: 'display:flex;align-items:center' }, 'Talks with your coach', h('span', { style: 'flex:1' }), h('button', { class: 'gbtn', title: 'New talk with your coach', onclick: () => newCoachChat() }, ic('plus', 14))));
+      const talks = CHATS.filter(r => r.src === 'coach');
+      out.push(...(talks.length ? talks.map(r => chatItem(r)) : [h('div', { class: 'emptylist' }, 'Talk to your coach about your day, your goals or how you feel.')]));
+      listBox.replaceChildren(...out); return;
+    }
+    let rows = TAB === 'whatsapp' ? wa : TAB === 'archived' ? CHATS : CHATS.filter(r => r.src !== 'whatsapp' && r.src !== 'coach');
     if (TAB === 'archived') rows = rows.slice();
     const out = []; let g = null;
     const sorted = rows.slice().sort((a, b) => (TAB !== 'archived' && (b.pinned - a.pinned)) || (b.updated - a.updated));
@@ -229,8 +238,9 @@
   function drawHead() {
     const isWa = cur && cur.src === 'whatsapp';
     const kids = [h('button', { class: 'iconbtn menu-only', title: 'Chats', onclick: () => openSide(true) }, ic('menu', 19)),
-      h('div', { class: 'title' }, cur && cur.id ? (cur.title || 'Chat') : 'New chat')];
+      h('div', { class: 'title' }, cur && cur.id ? (cur.title || 'Chat') : cur && cur.src === 'coach' ? 'Talk to your coach' : 'New chat')];
     if (isWa) kids.push(h('span', { class: 'badge' }, 'WhatsApp'));
+    if (cur && cur.src === 'coach') kids.push(h('span', { class: 'badge coachb' }, 'Coach'));
     if (cur && cur.id) {
       kids.push(h('button', { class: 'iconbtn', title: cur.pinned ? 'Unpin' : 'Pin to top', onclick: async () => { await api('pin', { id: cur.id, on: !cur.pinned }); cur.pinned = !cur.pinned; drawHead(); loadList(); } }, ic('pin', 17)));
       kids.push(h('button', { class: 'iconbtn', title: 'More', onclick: (e) => chatMenu(e.currentTarget, cur) }, ic('more', 18)));
@@ -300,10 +310,11 @@
 
   function turn(m, mi, isLast) {
     if (m.role === 'user') return h('div', { class: 'turn me' }, h('div', {}, h('div', { class: 'b' }, m.content), m.ts ? h('div', { class: 'when' }, fmtTime(m.ts)) : null));
-    const remind = m.kind === 'reminder';
+    const remind = m.kind === 'reminder' || m.kind === 'coach';
     const card = h('div', { class: 'card' });
     if (m.looked && m.looked.length) card.append(h('div', { class: 'looked' }, 'Looked in:', m.looked.slice(0, 5).map(x => h('span', {}, x))));
-    if (remind) card.append(h('div', { class: 'looked' }, h('span', {}, '⏰ Reminder sent on WhatsApp · ' + fmtTime(m.ts))));
+    if (remind) card.append(h('div', { class: 'looked' }, h('span', {}, (m.kind === 'coach' ? '🧭 Coach check-in on WhatsApp · ' : '⏰ Reminder sent on WhatsApp · ') + fmtTime(m.ts))));
+    if (m.noted && m.noted.length) card.append(h('div', { class: 'looked' }, m.noted.map(n => h('button', { class: 'notedchip', onclick: () => openCoach('mistakes') }, (n.again ? '🧱 Happened again — counted in Mistakes & lessons: ' : '🧱 Noted in Mistakes & lessons: ') + n.title))));
     card.append(h('div', { class: 'mdx', html: md(m.content, m) }));
     const srcs = m.sources || [];
     if (srcs.length) card.append(h('div', { class: 'srcs' }, srcs.map(srcCard)));
@@ -348,15 +359,15 @@
 
   function draw(scroll = true) {
     const msgs = (cur && cur.msgs) || [];
-    if (!msgs.length) { col.replaceChildren(hello()); return; }
+    if (!msgs.length) { col.replaceChildren(cur && cur.src === 'coach' ? coachHello() : hello()); return; }
     const lastAi = msgs.map(m => m.role).lastIndexOf('assistant');
     col.replaceChildren(...msgs.map((m, i) => turn(m, i, i === lastAi)));
     if (scroll) log.scrollTop = log.scrollHeight;
   }
 
   async function openChat(id) {
-    clearInterval(poll); poll = null;
-    if (!id) { cur = { id: null, msgs: [], src: 'web' }; history.replaceState(null, '', location.pathname + location.search); drawHead(); draw(); drawList(); input.focus(); return; }
+    clearInterval(poll); poll = null; COACH = COACH && TAB === 'coach' ? COACH : null; coachEl.remove(); log.style.display = '';
+    if (!id) { cur = { id: null, msgs: [], src: 'web' }; if (TAB === 'coach') { TAB = 'chats'; } history.replaceState(null, '', location.pathname + location.search); drawHead(); draw(); drawList(); input.focus(); return; }
     try { cur = await api('chat', { id }); } catch (e) { toast(e.message); return; }
     if (!cur) { toast('That chat is gone'); return openChat(null); }
     history.replaceState(null, '', location.pathname + location.search + '#c=' + id);
@@ -391,7 +402,7 @@
     col.append(turn({ role: 'user', content: text, ts: Date.now() / 1000 }));
     const wait = thinking(text); col.append(wait); log.scrollTop = log.scrollHeight;
     try {
-      const r = await api('ask', { id: cur.id, text, src: DESK ? 'desktop' : 'web' });
+      const r = await api('ask', { id: cur.id, text, src: cur.src === 'coach' ? 'coach' : DESK ? 'desktop' : 'web' });
       const fresh = !cur.id; cur.id = r.id; cur.title = r.title;
       cur.msgs.push({ role: 'user', content: text, ts: Date.now() / 1000 }); cur.msgs[r.index] = r.msg; cur.msgs.length = r.index + 1;
       clearInterval(wait._t); draw();
@@ -403,6 +414,44 @@
     }
     busy = false; sendBtn.disabled = !input.value.trim(); log.scrollTop = log.scrollHeight; input.focus();
   }
+  // ── 10.93: the Coach tab ──
+  const coachEl = h('div', { class: 'coachwrap' });
+  async function coachApi(op, args = {}) {
+    const r = await fetch('/api/coach', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Curio': '1' }, body: JSON.stringify({ op, args }) });
+    if (r.status === 401) throw new Error('Signed out — open Curio again.');
+    const j = await r.json(); if (j.error) throw new Error(j.error); return j.data;
+  }
+  function openCoach(section) {
+    if (!window.CurioCoach) { toast('The Coach is still loading…'); return; }
+    clearInterval(poll); poll = null; TAB = 'coach'; COACH = section; cur = null;
+    const name = (CurioCoach.SECTIONS.find(x => x[0] === section) || [, 'Coach'])[1];
+    head.replaceChildren(h('button', { class: 'iconbtn menu-only', title: 'Menu', onclick: () => openSide(true) }, ic('menu', 19)), h('div', { class: 'title' }, 'Coach · ' + name), h('span', { class: 'badge coachb' }, 'Coach'));
+    composer.style.display = 'none'; waNote.remove(); log.style.display = 'none';
+    if (!coachEl.isConnected) main.insertBefore(coachEl, composer);
+    history.replaceState(null, '', location.pathname + location.search + '#coach=' + section);
+    CurioCoach.render(coachEl, section, { h, ic, toast, api: coachApi, open: openCoach, newChat: newCoachChat, go });
+    drawList();
+  }
+  function newCoachChat(text) {
+    clearInterval(poll); poll = null; coachEl.remove(); log.style.display = ''; TAB = 'coach'; COACH = null;
+    cur = { id: null, msgs: [], src: 'coach' }; history.replaceState(null, '', location.pathname + location.search);
+    drawHead(); col.replaceChildren(coachHello()); drawList(); input.focus();
+    if (text) ask(text);
+  }
+  function coachHello() {
+    const q = ['Aaj ka din kaisa gaya? Sach batao.', 'Is hafte ka focus set karne mein madad karo', 'Mere goals dekh ke batao main kahan atka hua hoon', 'Main aaj thaka hua hoon, ek chhota sa step batao'];
+    return h('div', { class: 'hello' }, h('div', { class: 'logo' }, '🧭'), h('h1', {}, 'Your coach'),
+      h('p', { class: 'sub' }, 'Honest, kind, and on your side. It knows your goals, today’s plan, your week and what you wrote about yourself — and keeps you on one main thing at a time.'),
+      h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('b', {}, h('span', {}, '💬'), 'Start with'), q.map(t => h('button', { onclick: () => { input.value = t; ask(); } }, t)))));
+  }
+  function openFromStore() {                                          // Tracker › Goals › "Pipeline" opens Coach › Goals here
+    try { const v = localStorage.getItem('curio-ai-open'); if (v && v.startsWith('coach:')) { localStorage.removeItem('curio-ai-open'); openCoach(v.slice(6) || 'today'); return true; } } catch (e) { /* no storage */ }
+    return false;
+  }
+  window.addEventListener('focus', openFromStore); window.addEventListener('storage', openFromStore);
+  window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.curio === 'coach') { try { localStorage.removeItem('curio-ai-open'); } catch (err) { /* no storage */ } openCoach(e.data.section || 'today'); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) openFromStore(); });
+
   function retry() { const last = [...((cur && cur.msgs) || [])].reverse().find(m => m.role === 'user'); if (last) ask(last.content); }
 
   // ── voice: recorded here, turned into text by the same speech-to-text as WhatsApp (Groq Whisper) ──
@@ -447,7 +496,10 @@
     drawHead(); col.replaceChildren(h('div', { class: 'hello' }, h('div', { class: 'logo' }, 'C')));
     try { STATUS = (await api('settings')).chatgpt; } catch (e) { STATUS = null; }
     drawModelChip(); await loadList();
-    const m = location.hash.match(/c=([\w-]+)/);
+    const cm = location.hash.match(/coach=(\w+)/);
+    if (openFromStore()) return;
+    if (cm) { await loadList(); openCoach(cm[1]); return; }
+    const m = location.hash.match(/[#&]c=([\w-]+)/);
     await openChat(m ? m[1] : null);
     if (Q.get('q')) { input.value = Q.get('q'); ask(); }
   }

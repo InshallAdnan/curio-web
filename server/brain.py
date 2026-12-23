@@ -344,8 +344,25 @@ def profile(fresh=False):
     def p_today():
         return 'Tracker today:\n' + ai._tracker_context('tasks goals')
 
-    jobs = [p_saves, p_notes, p_money, p_today]
-    with ThreadPoolExecutor(4) as ex:
+    def p_me():                                                       # 10.93: what he wrote about himself in Coach › About me, and his goals now
+        import coach
+        pr = {k: v for k, v in coach.profile().items() if v.strip()}
+        bits = []
+        if pr: bits.append('About him (his own words): ' + ' · '.join(f"{dict(coach.PROFILE_FIELDS)[k]}: {v[:160]}" for k, v in pr.items())[:1200])
+        try:
+            g = coach.goals(); act = [x['title'] for x in g['goals'] if not x['done']]
+            if act: bits.append("This year's goals: " + '; '.join(act)[:400])
+            if g['week_items']: bits.append("This week's focus: " + '; '.join(w['title'] for w in g['week_items'])[:300])
+            if (g['this_week'] or {}).get('weekend'): bits.append('Weekend plan: ' + g['this_week']['weekend'][:200])
+        except Exception: pass
+        try:
+            ms = [m for m in coach.mistakes() if m['status'] == 'active'][:10]
+            if ms: bits.append('Mistakes he is working on (his own list): ' + '; '.join(m['title'] + (f" → {m['lesson'][:100]}" if m.get('lesson') else '') for m in ms)[:900])
+        except Exception: pass
+        return '\n'.join(bits)
+
+    jobs = [p_saves, p_notes, p_money, p_today, p_me]
+    with ThreadPoolExecutor(5) as ex:
         futs = [ex.submit(f) for f in jobs]
         parts = []
         for f in futs:
@@ -570,6 +587,13 @@ If what you were given already answers it, answer straight away.
 NEVER write that you will search, check or look ("main search karta hoon", "let me look") — either put the @@LOOK lines now, or answer.
 His message may be voice typing in Urdu or Hindi script: understand it, but write look-up words in English / Roman Urdu.
 
+MISTAKES. He keeps a list of his own mistakes so his coach can train him out of them. When he tells you about a mistake he made
+or a bad pattern of his ("meri galti thi", "I messed up", "phir se 10 kaam ek saath shuru kar diye", "client se theek deal nahi kiya"),
+add one line: @@MISTAKE {"title": "short name", "what": "what happened, in his words", "lesson": "what to do instead",
+"area": "focus|clients|time|money|people|habits|other"} — and say in one short line that you noted it for his coach to watch. Only
+what he says himself was a mistake; never for grief, loss or relationship pain. If his plan or question looks like a repeat of one of
+his mistakes (given under "Mistakes he is working on"), say so kindly and remind him of the lesson.
+
 ANSWERING. Start with the direct answer. Cite what you used right after the point: [S1] for saves, [N1] for pages / journal
 entries, exactly as numbered. Never invent saves, entries, numbers or what a page says; if nothing matches, say so and offer the
 closest. For a list of saves give each one a short line — what it is and why it fits — with its citation.
@@ -646,9 +670,17 @@ def ask(a):
         except Exception: detail = ''
     if detail: box.money = True
 
+    coach_mode = (a.get('src') == 'coach') or ((cur or {}).get('src') == 'coach')
+    coach_note, coach_acc = '', None
+    if coach_mode:                                                    # 10.93: "Talk to your coach" — his coach, with what the coach may read
+        try:
+            import coach
+            coach_acc = coach.access(); coach_note = coach.context('chat', coach_acc)
+        except Exception as e: print('coach ctx', str(e)[:160], flush=True)
     note = 'ABOUT INSHALL (always given):\n' + about
     if detail: note += '\n\nFinance details:\n' + detail
     if a.get('extra'): note += '\n\nFrom the screen he is on:\n' + str(a['extra'])[:3000]
+    if coach_note: note += '\n\nCOACH VIEW (what the coach may read):\n' + coach_note[:14000]
     if found: note += '\n\nFROM YOUR CURIO (found for this question):\n' + found
     if a.get('write_ctx'): note += '\n\nCURIO DATA YOU CAN CHANGE (use these ids in @@ lines):\n' + str(a['write_ctx'])[:9000]
 
@@ -660,6 +692,19 @@ def ask(a):
         _now = datetime.now()
         system += '\n' + ai.TRACKER_WRITE.replace('{today}', _now.strftime('%Y-%m-%d (%A)')).replace('{tomorrow}', (_now + timedelta(days=1)).strftime('%Y-%m-%d')).replace('{yesterday}', (_now - timedelta(days=1)).strftime('%Y-%m-%d'))
     wa_chat = (a.get('src') == 'whatsapp') or (a.get('title') or '').startswith('WhatsApp ·')
+    if coach_mode:
+        import coach
+        system = coach.BRIEF + '\n\nYou are talking with him in the Coach panel. You can also look things up and act in Curio as below.\n\n' + system
+        off = [k for k, v in (coach_acc or {}).items() if v is False]
+        if off: system += '\nHe switched these OFF for the coach — do not look them up or mention them: ' + ', '.join(off) + '.'
+    elif wa_chat:
+        try:
+            import coach
+            lo = coach.last_open()
+            if lo: system += ('\n\nCOACH: your last WhatsApp message to him was a coach check-in (' + lo['kind'] + '): "' + lo['text'][:500] + '". '
+                              'He is probably answering it. Reply as his coach (warm, honest, short): react to what he says, record what he clearly says he did '
+                              'with @@ lines, and end with ONE small next step.\n' + coach.BRIEF)
+        except Exception as e: print('coach wa', str(e)[:160], flush=True)
     if not wa_chat:
         system = system.replace('WHATSAPP STYLE: plain short messages for a phone screen. No markdown headings, tables or [..](..) links; use *bold* and "- " lists only.\n', '')
     else:
@@ -669,6 +714,7 @@ def ask(a):
     for m in msgs[-12:]:
         t = m.get('content') if isinstance(m.get('content'), str) else ''
         if m.get('kind') == 'reminder': t = '(Curio sent this reminder on WhatsApp) ' + t
+        elif m.get('kind') == 'coach': t = '(Your coach check-in, sent on WhatsApp) ' + t
         if t: hist.append({'role': m['role'], 'content': t[:4000]})
     convo = hist + [{'role': 'user', 'content': f'{text}\n\n---\n{note}'}]
     if a.get('images'):
@@ -701,8 +747,15 @@ def ask(a):
                 continue
         if not looks: break
         results = []
+        def run_look(j):
+            if coach_acc:
+                k = str(j.get('in') or '').lower()
+                need = {'saves': 'saves', 'save': 'saves', 'collections': 'saves', 'money': 'finance', 'money_month': 'finance', 'tracker': 'tracker',
+                        'calendar': 'calendar', 'chats': 'whatsapp', 'journal': 'journal'}.get(k)
+                if need and not coach_acc.get(need): return f'(switched off for the coach: {need})'
+            return _look(j, box)
         with ThreadPoolExecutor(len(looks)) as ex:
-            for j, res in zip(looks, ex.map(lambda j: _look(j, box), looks)): results.append(f'@@LOOK {json.dumps(j, ensure_ascii=False)}\n{res}')
+            for j, res in zip(looks, ex.map(run_look, looks)): results.append(f'@@LOOK {json.dumps(j, ensure_ascii=False)}\n{res}')
         last = rnd + 1 >= MAX_ROUNDS
         convo = convo + [{'role': 'assistant', 'content': '\n'.join('@@LOOK ' + json.dumps(j, ensure_ascii=False) for j in looks)},
                          {'role': 'user', 'content': 'Curio looked these up:\n\n' + '\n\n'.join(results)[:30000] +
@@ -711,6 +764,15 @@ def ask(a):
     shown, acts, _ = fin_ai.parse(answer) if c['finance'] else (answer, [], None)
     shown, nxt = _next(shown)
     if wa_chat: nxt = []
+    noted = []                                                            # 10.93: '@@MISTAKE {...}' → Coach › Mistakes & lessons
+    _MIS = re.compile(r'@@MISTAKE\s*(\{.*?\})(?=\s*(?:\n|$))', re.S)
+    for m in list(_MIS.finditer(shown)):
+        try:
+            import coach
+            r = coach.mistake_from_chat(json.loads(m.group(1)), 'whatsapp' if wa_chat else 'coach chat' if coach_mode else 'ask ai')
+            if r: noted.append(r)
+        except Exception as e: print('mistake', str(e)[:160], flush=True)
+    shown = _MIS.sub('', shown).strip()
     cards = []
     if acts:
         cards = fin.run(lambda con: fin_ai.resolve_all(con, acts))
@@ -742,7 +804,8 @@ def ask(a):
     msgs = msgs + [{'role': 'user', 'content': text, 'ts': now},
                    {'role': 'assistant', 'content': shown, 'ts': time.time(), 'model': model,
                     'pages': [{'id': s['id'], 'title': s['title'], 'icon': s.get('icon') or ''} for s in sources if s['kind'] == 'note'],
-                    'sources': sources, 'next': nxt, 'looked': box.looked[:8], 'finance': bool(box.money), 'actions': cards, **({'adds': adds} if adds else {})}]
+                    'sources': sources, 'next': nxt, 'looked': box.looked[:8], 'finance': bool(box.money), 'actions': cards, **({'adds': adds} if adds else {}),
+                    **({'noted': noted} if noted else {})}]
     cid = (cur or {}).get('id') or a.get('id') or uuid.uuid4().hex[:12]
     title = (cur or {}).get('title') or a.get('title') or re.sub(r'\s+', ' ', re.sub(r'^\(Replying to[^)]*\)\s*', '', text))[:60]
     src = (cur or {}).get('src') if cur and cur.get('src') else (a.get('src') or ('whatsapp' if wa_chat else 'web'))
