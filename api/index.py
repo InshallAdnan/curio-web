@@ -109,6 +109,15 @@ def _app(env, start):
         if path == '/files/key':
             import r2
             return send('200 OK', r2.public_jwk())                   # the Worker checks tickets with this (public, not a secret)
+        if path == '/desktop/session':
+            # 10.91: the desktop app shows the web's Ask AI page — its desktop key signs that page in (it can already do the same with the key)
+            import desktop
+            if not desktop.check(env): return send('401 Unauthorized', {'error': 'This desktop key is not valid any more. Make a new one in Curio Web › Settings › Connect desktop.'})
+            nxt = r.q.get('next') or '/ai/index.html?desk=1'
+            if not nxt.startswith('/') or nxt.startswith('//') or '\\' in nxt: nxt = '/ai/index.html?desk=1'
+            al = sorted(auth.allowed())
+            sess = auth.sign({'email': al[0] if al else 'desktop@local', 'name': 'Inshall', 'pic': '', 'desk': 1, 'exp': time.time() + auth.DAYS * 86400})
+            return redirect(nxt, [_cookie(auth.COOKIE, sess, auth.DAYS * 86400, secure)])
         if path == '/desktop/do':
             # 10.52: the desktop's live sync and uploads (desktop key)
             import desktop

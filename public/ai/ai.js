@@ -451,5 +451,10 @@
     if (Q.get('q')) { input.value = Q.get('q'); ask(); }
   }
   window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.curio === 'theme') document.documentElement.dataset.theme = e.data.theme; });
+  // the desktop app talks to this page: "Ask AI about this save", the search palette, the theme
+  window.CurioAsk = {
+    ask: async (t) => { if (busy) return; await openChat(null); ask(t); },
+    theme: (t) => { document.documentElement.dataset.theme = t; },
+  };
   start();
 })();

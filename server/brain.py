@@ -108,9 +108,17 @@ def import_chats(a):
             txt = m.get('content') if isinstance(m.get('content'), str) else m.get('text') or ''
             if txt: msgs.append({'role': role, 'content': str(txt)[:20000], 'ts': m.get('ts') or c.get('updated') or time.time()})
         if not msgs: continue
-        created = float(c.get('created') or c.get('updated') or time.time()); updated = float(c.get('updated') or created)
-        _cdb([('INSERT OR IGNORE INTO ai_chats (id, title, created, updated, msgs, src) VALUES (?,?,?,?,?,?)',
-               (cid, (c.get('title') or msgs[0]['content'][:60] or 'Chat')[:120], created, updated, json.dumps(msgs, ensure_ascii=False), 'desktop'))])
+
+        def ts(v, d):
+            try: return float(v)
+            except (TypeError, ValueError):
+                try: return datetime.fromisoformat(str(v)[:19]).timestamp()
+                except ValueError: return d
+        created = ts(c.get('created'), time.time()); updated = ts(c.get('updated'), created)
+        for m in msgs:
+            if not isinstance(m['ts'], (int, float)): m['ts'] = ts(m['ts'], updated)
+        _cdb([('INSERT OR IGNORE INTO ai_chats (id, title, created, updated, msgs, src, pinned) VALUES (?,?,?,?,?,?,?)',
+               (cid, (c.get('title') or msgs[0]['content'][:60] or 'Chat')[:120], created, updated, json.dumps(msgs, ensure_ascii=False), 'desktop', 1 if c.get('pinned') else 0))])
         got += 1
     return {'added': got}
 
