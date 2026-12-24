@@ -72,12 +72,13 @@
     const col = (title, hint, lvl, list, sub) => h('div', { class: 'ccol' }, h('div', { class: 'ccolh' }, h('b', {}, title), h('button', { class: 'btn sm', onclick: () => form(lvl) }, '+')),
       h('small', { class: 'cmuted' }, hint), ...(list.length ? list.map(g => item(lvl, g, sub && sub(g))) : [h('div', { class: 'cempty' }, 'Nothing yet')]));
     const gname = (p) => { if (!p) return ''; if (String(p).startsWith('g:')) { const x = G.goals.find(z => 'g:' + z.id === p); return x ? '↑ ' + x.title : ''; } const m = G.milestones.find(z => z.id === p); return m ? '↑ ' + m.title : ''; };
-    el.append(h('p', { class: 'cmuted' }, 'Big dreams → this year’s goals → this month’s milestones → 1–3 focus items for this week → today’s tasks in the Tracker. The coach checks the week and the day against this. Dreams and goals are the same as Tracker › Inspo.'));
+    el.append(card('One list for your goals', h('p', { class: 'cmuted' }, 'Big dreams → this year’s goals → this month’s milestones → 1–3 focus items for this week → today’s tasks in the Tracker. The coach checks the week and the day against this.'),
+      h('div', { class: 'cwarn info' }, h('b', {}, 'Dreams and ' + new Date().getFullYear() + ' goals are the same list as Tracker › Inspo'), h('span', {}, 'Add, change or tick one here or there — it is one copy, so it can never disagree. Milestones and This week are the plan under them and live here; Tracker › Inspo shows each goal’s plan.'))));
     const sugg = ['A house for the family', 'Brother in Beaconhouse', 'My own agency'].filter(s => !G.dreams.concat(G.goals).some(x => x.title.toLowerCase().includes(s.split(' ').slice(-1)[0].toLowerCase())));
     if (sugg.length) el.append(h('div', { class: 'row csugg' }, h('small', { class: 'cmuted' }, 'You told me about these — add as dreams?'), sugg.map(s => btn('+ ' + s, async () => { await C.api('goal_save', { level: 'dream', title: s }); await load(); C.open('goals'); }))));
     el.append(h('div', { class: 'cpipe' },
-      col('Dreams', 'No dates. What you want and why.', 'dream', G.dreams.filter(x => !x.done)),
-      col(`${new Date().getFullYear()} goals`, 'Measurable, this year.', 'goal', G.goals, g => [g.due ? 'by ' + day(g.due) : '', g.done ? 'achieved' : ''].filter(Boolean).join(' · ')),
+      col('Dreams', 'No dates. Same list as Tracker › Inspo › Raw dreams.', 'dream', G.dreams.filter(x => !x.done)),
+      col(`${new Date().getFullYear()} goals`, 'Measurable, this year. Same list as Tracker › Inspo.', 'goal', G.goals, g => [g.due ? 'by ' + day(g.due) : '', g.done ? 'achieved' : ''].filter(Boolean).join(' · ')),
       col('Milestones', 'This month — steps to a goal.', 'milestone', G.milestones, m => [gname(m.parent), m.target ? 'by ' + day(m.target) : '', m.status !== 'active' ? m.status : ''].filter(Boolean).join(' · ')),
       col('This week', '1–3 things. Then plan them as tasks.', 'week', G.week_items, w => [gname(w.parent), w.status !== 'active' ? w.status : ''].filter(Boolean).join(' · '))));
     el.append(editor);
@@ -137,6 +138,11 @@
     const rows = D.fields.map(([k, label]) => { const t = h('textarea', { class: 'inp ctext', rows: k === 'name' || k === 'age' || k === 'city' ? 1 : 2, placeholder: hints[k] || '' }); t.value = D.profile[k] || ''; inputs[k] = t; return h('label', { class: 'cfield' }, h('span', {}, label), t); });
     el.append(card('About me', h('p', { class: 'cmuted' }, 'Your own words — the coach (and Ask AI) read this. Write as much or as little as you like.'), h('div', { class: 'cform' }, rows),
       h('div', { class: 'row' }, btn('Save', async () => { const a = {}; for (const k in inputs) a[k] = inputs[k].value; await C.api('save_profile', a); C.toast('Saved ✓'); }, 'primary'))));
+    const G = D.goals || { dreams: [], goals: [] };                          // 10.94: dreams are not typed here any more — one list, in the Tracker
+    el.append(card('My dreams and ' + new Date().getFullYear() + ' goals', h('p', { class: 'cmuted' }, 'These come from your one goals list (Tracker › Inspo = Coach › Goals pipeline), so they are never written twice.'),
+      ...(G.dreams.filter(x => !x.done).length ? [h('small', { class: 'clabel' }, 'Dreams'), ...G.dreams.filter(x => !x.done).map(x => h('div', { class: 'crow' }, h('span', { class: 'cgrow' }, x.title)))] : []),
+      ...(G.goals.length ? [h('small', { class: 'clabel' }, 'Goals'), ...G.goals.map(x => h('div', { class: 'crow' + (x.done ? ' st-done' : '') }, h('span', { class: 'cgrow' }, x.title)))] : []),
+      h('div', { class: 'row' }, btn('Edit in Goals pipeline', async () => C.open('goals')))));
     const list = h('div', {});
     const noteRow = (n) => {
       const t = h('input', { class: 'inp', value: n.title || '', placeholder: 'Title' });

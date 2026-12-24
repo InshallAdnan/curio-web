@@ -162,6 +162,8 @@ def _app(env, start):
                 import coach
                 seeded = coach.seed_import()
                 if seeded: print('coach seed', json.dumps(seeded), flush=True)
+                moved = coach.move_dreams()                            # 10.94: once — About me's dreams → the one goals list (Tracker)
+                if moved: print('coach dreams moved', json.dumps(moved), flush=True)
                 out['coach'] = coach.tick()
                 if out['coach'].get('sent') or out['coach'].get('error'): print('coach', json.dumps(out['coach'])[:300], flush=True)
             except Exception as e: out['coach'] = {'error': str(e)[:200]}

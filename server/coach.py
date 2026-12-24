@@ -46,8 +46,8 @@ PROFILE_FIELDS = [
     ('routine', 'My day (work, hours, sleep)'), ('work', 'My work — brands, projects, stores, clients'), ('past', 'My life so far — where I come from'),
     ('type', 'My personality type'), ('strengths', 'What I am good at'),
     ('struggles', 'What I struggle with (patterns, bad habits)'), ('motivates', 'What really motivates me'), ('values', 'Faith and values'),
-    ('health', 'Health, sleep and body goals'), ('dreams', 'My big dreams'), ('tone', 'How my coach should talk to me'), ('never', 'Never do this'),
-]
+    ('health', 'Health, sleep and body goals'), ('tone', 'How my coach should talk to me'), ('never', 'Never do this'),
+]   # 10.94: no "My big dreams" box here any more — dreams and goals have one home, the Tracker's list (Tracker › Inspo = Coach › Goals pipeline)
 ACCESS = [('tracker', 'Tracker', 'tasks, check-ins, habits, sleep'), ('calendar', 'Calendar', 'what is planned on each day'),
           ('goals', 'Goals', 'dreams, this year\'s goals, milestones, this week'), ('journal', 'Journal', 'My Diary / My Journal entries and their pictures'),
           ('whatsapp', 'WhatsApp chat', 'what you told Curio there'), ('finance', 'Finance', 'spending and balances'),
@@ -66,8 +66,63 @@ def profile(a=None):
 
 
 def save_profile(a):
-    p = profile(); p.update({k: str(a.get(k) or '')[:3000] for k, _ in PROFILE_FIELDS if k in a})
-    ai.kv_set('coach_profile', p); return p
+    raw = ai.kv_get('coach_profile') or {}                      # keeps what is stored for boxes no longer shown (nothing is lost)
+    raw.update({k: str(a.get(k) or '')[:3000] for k, _ in PROFILE_FIELDS if k in a})
+    ai.kv_set('coach_profile', raw); return profile()
+
+
+_DREAM_WORDS = {'aboard': 'abroad', 'studies': 'study', 'studying': 'study', 'levels': 'level'}
+
+
+def _dw(t):
+    w = {_DREAM_WORDS.get(x, x.rstrip('s') if len(x) > 4 else x) for x in re.findall(r'[a-z]{3,}', (t or '').lower())}
+    return w - {'the', 'and', 'for', 'own', 'from', 'with', 'complete', 'going', 'get', 'into'}
+
+
+def _covers(a, b):
+    """does goal / dream b already say what a says? (words compared loosely, so a typo like "Stuides Aboard" still counts)"""
+    import difflib
+    wa, wb = _dw(a), _dw(b)
+    if not wa or not wb: return False
+    hit = sum(1 for x in wa if any(x == y or (len(x) > 4 and difflib.SequenceMatcher(None, x, y).ratio() >= 0.7) for y in wb))
+    return hit >= 2 or hit / min(len(wa), len(wb)) >= 0.5
+
+
+def move_dreams(a=None):
+    """10.94, once: the old "My big dreams" text of About me → the Tracker's Raw dreams (one dream each, skipping one that a goal or dream
+    already covers) + a coach note with the whole text. Nothing is deleted."""
+    if (ai.kv_get('coach_dreams_moved') or {}).get('done'): return None
+    txt = str((ai.kv_get('coach_profile') or {}).get('dreams') or '').strip()
+    if not txt: ai.kv_set('coach_dreams_moved', {'done': True, 'added': []}); return None
+    have = _tracker_goals()
+    if not have and not ai.kv_get('coach_dreams_try'):          # the Tracker did not answer — try again on the next call
+        ai.kv_set('coach_dreams_try', {'at': time.time()}); return None
+    added = []
+    for part in re.split(r'(?<=[.!?])\s+', txt):
+        part = part.strip().rstrip('.')
+        if len(part) < 4: continue
+        m = re.match(r'^(.*?)(?:\s*\((.*)\)|,\s*(possibly .*))$', part)
+        title, why = (m.group(1).strip(), (m.group(2) or m.group(3) or '').strip()) if m else (part, '')
+        if any(_covers(title, g['title']) for g in have): continue
+        try: goal_save({'level': 'dream', 'title': title[:200], 'why': why[:600]}); added.append(title)
+        except Exception as e: print('move dream', str(e)[:120], flush=True)
+    if not any((n.get('title') or '') == 'My dreams (moved from About me)' for n in notes()):
+        note_save({'title': 'My dreams (moved from About me)', 'body': txt + '\n\n(Dreams now live in Tracker › Inspo › Raw dreams — the same list as Coach › Goals pipeline.)'})
+    ai.kv_set('coach_dreams_moved', {'done': True, 'added': added, 'at': time.time()})
+    return {'added': added}
+
+
+def plan_links(a=None):
+    """for Tracker › Inspo: each dream / goal's plan in the Coach (milestones under it, this week's focus under those)"""
+    rows = _db([('SELECT id, level, parent, status, week FROM coach_goals WHERE archived=0', ())])[0].dicts()
+    wk = week_key(); out = {}
+    ms = [r for r in rows if r['level'] == 'milestone' and str(r.get('parent') or '').startswith('g:')]
+    for m in ms:
+        gid = m['parent'][2:]; o = out.setdefault(gid, {'milestones': 0, 'done': 0, 'week': 0})
+        if m['status'] == 'done': o['done'] += 1
+        elif m['status'] == 'active': o['milestones'] += 1
+        o['week'] += sum(1 for r in rows if r['level'] == 'week' and r['week'] == wk and r['parent'] == m['id'] and r['status'] == 'active')
+    return out
 
 
 def access(a=None):
@@ -724,6 +779,8 @@ def _docs_dbs():
 
 
 def panel(a=None):
+    try: move_dreams()
+    except Exception as e: print('move dreams', str(e)[:160], flush=True)
     import wa
     cfg = config(); st = wa._st(); now = datetime.now(); G = goals()
     open_until = (st.get('last_in_ts') or 0) + 24 * 3600
@@ -753,7 +810,8 @@ def send_now(a):
 OPS = {'panel': panel, 'save_profile': save_profile, 'note_save': note_save, 'note_archive': note_archive, 'set_access': set_access,
        'set_config': set_config, 'goals': goals, 'goal_save': goal_save, 'goal_archive': goal_archive, 'week_save': week_save,
        'move_week_item': move_week_item, 'preview': preview, 'send_now': send_now,
-       'mistakes': mistakes, 'mistake_save': mistake_save, 'mistake_archive': mistake_archive, 'checks': checks}
+       'mistakes': mistakes, 'mistake_save': mistake_save, 'mistake_archive': mistake_archive, 'checks': checks,
+       'plan_links': plan_links, 'move_dreams': move_dreams}
 
 
 def call(op, args):

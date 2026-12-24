@@ -457,16 +457,24 @@
   let IN = { year: new Date().getFullYear(), sec: null };
   V.inspo = async (p) => {
     const d = await api('inspo'); const yr = IN.year;
+    const toPipe = () => { try { localStorage.setItem('curio-ai-open', 'coach:goals'); } catch (e) { /* no storage */ }               // 10.94
+      if (window.parent !== window) window.parent.postMessage({ curio: 'go', to: 'ask', coach: 'goals' }, location.origin); else location.href = '/#/ask'; };
+    const plans = {}; const planSlot = (g) => { const s = h('span', {}); plans[g.id] = s; return s; };
+    fetch('/api/coach', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Curio': '1' }, body: JSON.stringify({ op: 'plan_links' }) })
+      .then(r => r.json()).then(j => { const L = (j && j.data) || {};                                 // each goal's plan in the Coach (milestones, this week)
+        for (const id in plans) { const x = L[id]; plans[id].replaceChildren(x && (x.milestones || x.done)
+          ? h('span', { class: 'pill', style: { '--c': 'var(--accent)', cursor: 'pointer' }, title: 'Open its plan (Ask AI › Coach › Goals pipeline)', onclick: (e) => { e.stopPropagation(); toPipe(); } },
+              `Plan: ${x.milestones} milestone${x.milestones === 1 ? '' : 's'}${x.done ? ` · ${x.done} done` : ''}${x.week ? ` · ${x.week} this week` : ''}`)
+          : h('span', { class: 'pill', style: { '--c': 'var(--muted)', cursor: 'pointer' }, title: 'Plan it with your coach', onclick: (e) => { e.stopPropagation(); toPipe(); } }, 'No plan yet →')); } })
+      .catch(() => { /* the plan pills are only extra */ });
     const gs = d.goals.filter(g => goalYear(g) === yr);
     const gcard = h('div', { class: 'card', ondragover: (e) => { e.preventDefault(); gcard.classList.add('drop'); }, ondragleave: () => gcard.classList.remove('drop'),
       ondrop: async (e) => { e.preventDefault(); gcard.classList.remove('drop'); const id = +e.dataTransfer.getData('text/curio-dream'); if (id) await act('dream_to_goal', { id }, `It is a ${new Date().getFullYear()} goal now — set today`); } },
       h('h3', {}, `${yr} Goals`, h('span', { class: 'sp' }), seg([['list', 'List'], ['pics', 'Pictures']], d.view, (k) => act('goal_view', { view: k })),
         h('button', { class: 'btn sm', onclick: () => { IN.year--; draw(); } }, '‹'), h('button', { class: 'btn sm', onclick: () => { IN.year++; draw(); } }, '›'),
         h('button', { class: 'btn sm', onclick: () => goalForm({ kind: 'goal' }) }, '+ Goal'),
-        h('button', { class: 'btn sm', title: 'Goals → this month → this week, with your coach (Ask AI › Coach)', onclick: () => {      // 10.93
-          try { localStorage.setItem('curio-ai-open', 'coach:goals'); } catch (e) { /* no storage */ }
-          if (window.parent !== window) window.parent.postMessage({ curio: 'go', to: 'ask', coach: 'goals' }, location.origin); else location.href = '/#/ask';
-        } }, 'Pipeline →')));
+        h('button', { class: 'btn sm', title: 'Goals → this month → this week, with your coach (Ask AI › Coach)', onclick: toPipe }, 'Pipeline →')),
+      h('div', { class: 'faint', style: { marginBottom: '4px' } }, 'One list: the same goals and dreams are in Ask AI › Coach › Goals pipeline, where each gets its monthly and weekly plan.'));
     if (d.view === 'pics' && gs.length) gcard.append(h('div', { class: 'gtiles' }, ...gs.map(g => h('div', { class: 'gtile' + (g.done_at ? ' done' : '') },
       h('div', { class: 'gpic', style: g.pic ? { backgroundImage: `url("${g.pic}")` } : { background: NOTE[g.id % NOTE.length] }, onclick: () => g.page_id ? openDoc(g.page_id, g.title) : goalForm(g) }, g.pic ? null : (g.title || '?')[0].toUpperCase()),
       h('div', { class: 'row', style: { gap: '6px', marginTop: '6px' } }, chk(!!g.done_at, 'var(--good)', (on) => act('goal_done', { id: g.id, on })), h('b', { class: 'grow', onclick: () => goalForm(g) }, g.title)),
@@ -474,7 +482,7 @@
     else gcard.append(...gs.map(g => h('div', { class: 'item' + (g.done_at ? ' done' : ''), onclick: () => goalForm(g) }, chk(!!g.done_at, 'var(--good)', (on) => act('goal_done', { id: g.id, on })),
       h('div', { class: 't' }, h('b', {}, g.title), g.why ? h('small', {}, g.why.length > 140 ? g.why.slice(0, 137) + '…' : g.why) : null,
         h('div', { class: 'row', style: { gap: '6px', marginTop: '4px', flexWrap: 'wrap' } }, g.created ? h('span', { class: 'pill', style: { '--c': 'var(--muted)' } }, 'Added ' + dt(g.created)) : null,
-          g.done_at ? h('span', { class: 'pill', style: { '--c': 'var(--good)' } }, 'Achieved ' + dt(g.done_at)) : null)))));
+          g.done_at ? h('span', { class: 'pill', style: { '--c': 'var(--good)' } }, 'Achieved ' + dt(g.done_at)) : null, g.done_at ? null : planSlot(g))))));
     if (!gs.length) gcard.append(h('div', { class: 'empty' }, `What do you want to have done by the end of ${yr}? Drag a dream here (or tap → Goal) to start on it.`));
     const dcard = h('div', { class: 'card' }, h('h3', {}, 'Raw dreams', h('span', { class: 'sp' }), h('button', { class: 'btn sm', onclick: () => goalForm({ kind: 'dream' }) }, '+ Dream')),
       ...d.dreams.map((g, i) => h('div', { class: 'item', draggable: 'true', ondragstart: (e) => e.dataTransfer.setData('text/curio-dream', String(g.id)), onclick: () => goalForm(g) },
