@@ -85,7 +85,7 @@
   // 10.79: a click on a menu item opens that part at its start (Tracker › Home, Docs › list), not where you left it
   let RESET = null;
   document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a.nav, .tab[data-k]'); if (a && a.dataset.k) { RESET = a.dataset.k; if (location.hash === '#/' + a.dataset.k) route(); } }, true);
-  const START = { tracker: '#home', pages: '#/documents', moodboard: '#moodboard', boards: '#boards' };
+  const START = { tracker: '#home', pages: '#/documents', moodboard: '#moodboard', boards: '#boards', morrow: '#/journal' };   // 10.94: Morrow always opens on the Journal
   function toStart(k) {
     const f = views[k] && views[k].querySelector('iframe'); if (!f || !START[k]) return;
     try { if (f.contentWindow.location.hash !== START[k]) f.contentWindow.location.hash = START[k]; } catch (e) {}
@@ -100,7 +100,7 @@
     else if (k === 'boards') v = frame('boards', '/library/index.html?theme=' + theme() + '#boards');
     else if (k === 'calendar') v = frame('calendar', '/calendar/index.html?theme=' + theme());
     else if (k === 'tracker') v = frame('tracker', '/tracker/index.html?theme=' + theme());
-    else if (k === 'morrow') v = frame('morrow', '/morrow/');
+    else if (k === 'morrow') v = frame('morrow', '/morrow/#/journal');
     else if (k === 'home') { v = view('home', () => {}); renderHome(v); }
     else if (k === 'settings') { v = view('settings', () => {}); renderSettings(v); }
     else if (k === 'ask') v = frame('ask', '/ai/index.html?theme=' + theme());          // 10.91: the new Ask AI page (same as in the desktop app)

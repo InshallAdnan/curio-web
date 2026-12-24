@@ -194,6 +194,10 @@ def _app(env, start):
                 import morrow_prefs
                 try: return send('200 OK', {'ok': True, 'value': morrow_prefs.api(r.json())})
                 except ValueError as e: return send('200 OK', {'error': str(e)})
+            if name == 'cx_journal':                                      # 10.94: Journal settings on the web too (journal_cx.py, same as the desktop)
+                import journal_cx
+                try: return send('200 OK', {'ok': True, 'value': journal_cx.web_api(r.json())})
+                except (ValueError, KeyError) as e: return send('200 OK', {'error': str(e)})
             raw = name in ('vault_read_bytes', 'vault_create_file', 'vault_replace_file')
             try:
                 args = {} if raw else r.json()
