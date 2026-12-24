@@ -22,7 +22,17 @@
     }
     return out.join('').replace(/(<br>)+$/, '');
   }
-  const fmt = (t) => esc(String(t || '').replace(/\s*\[(?:S|N|F|T)\d+\]/g, '')).split('```').map((b, i) => i % 2 ? `<pre>${b.replace(/^\n/, '')}</pre>` : tables(b)).join('');
+  function block(b) {                                      // ```text … ``` — the WhatsApp "scoreboard" sends a | table in a code block; show it as a table here
+    b = b.replace(/^(text|txt|plain|markdown|md)?\n/i, '').replace(/\n+$/, '');
+    const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+    const L = b.split('\n').filter(l => l.trim() && !/^\s*\|?\s*:?-{2,}[-:|\s]*$/.test(l));
+    if (L.length >= 2 && L.every(l => l.includes('|'))) {
+      const [head, ...rows] = L.map(cells);
+      return '<table class="co-tbl"><tr>' + head.map(c => `<th>${inl(c)}</th>`).join('') + '</tr>' + rows.map(r => '<tr>' + r.map(c => `<td>${inl(c)}</td>`).join('') + '</tr>').join('') + '</table>';
+    }
+    return `<pre>${b}</pre>`;
+  }
+  const fmt = (t) => esc(String(t || '').replace(/\s*\[(?:S|N|F|T)\d+\]/g, '')).split('```').map((b, i) => i % 2 ? block(b) : tables(b.replace(/^\n/, ''))).join('');
   const when = (ts) => ts ? new Date(ts * 1000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
   const day = (s) => s ? new Date(String(s).slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
   const YEAR = new Date().getFullYear();
