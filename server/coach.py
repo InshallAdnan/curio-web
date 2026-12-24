@@ -681,6 +681,34 @@ def last_open():
     return rows[0] if rows else None
 
 
+# ── 10.93b: a one-time fill of About me / notes / mistakes from the COACH_SEED setting (he asked Claude to fill them in) ──
+def seed_import():
+    """reads COACH_SEED (JSON) once: fills only EMPTY About me fields, adds notes and mistakes whose titles are not there yet.
+    Never overwrites what he wrote himself and never deletes anything. Runs from the tracker tick; the same seed is never imported twice."""
+    import hashlib, os
+    raw = (os.environ.get('COACH_SEED') or '').strip()
+    if len(raw) < 10: return None
+    h = hashlib.sha256(raw.encode()).hexdigest()[:16]
+    if (ai.kv_get('coach_seed_done') or {}).get('hash') == h: return None
+    try: d = json.loads(raw)
+    except ValueError as e: return {'error': 'COACH_SEED is not valid JSON: ' + str(e)[:80]}
+    out = {'fields': 0, 'notes': 0, 'mistakes': 0}
+    p = profile(); new = {}
+    for k, v in (d.get('profile') or {}).items():
+        if k in p and str(v or '').strip() and not p[k].strip(): new[k] = str(v)
+    if new: save_profile(new); out['fields'] = len(new)
+    have = {(n.get('title') or '').strip().lower() for n in notes()}
+    for n in d.get('notes') or []:
+        if str(n.get('title') or '').strip().lower() not in have and str(n.get('body') or '').strip():
+            note_save({'title': n.get('title'), 'body': n.get('body')}); out['notes'] += 1
+    mine = {(m.get('title') or '').strip().lower() for m in mistakes()}
+    for m in d.get('mistakes') or []:
+        if str(m.get('title') or '').strip() and m['title'].strip().lower() not in mine:
+            mistake_save({k: m.get(k) for k in ('title', 'what', 'lesson', 'area')} | {'source': 'me'}); out['mistakes'] += 1
+    ai.kv_set('coach_seed_done', {'hash': h, 'at': time.time(), **out})
+    return out
+
+
 # ───────────────────────── the Coach panel ─────────────────────────
 def _docs_dbs():
     import pages

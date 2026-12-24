@@ -159,7 +159,10 @@ def _app(env, start):
                 import bank; out['bank'] = bank.tick()
             except Exception as e: out['bank'] = {'error': str(e)[:200]}
             try:                                                      # 10.93: the Coach's check-ins (WhatsApp / Coach panel)
-                import coach; out['coach'] = coach.tick()
+                import coach
+                seeded = coach.seed_import()
+                if seeded: print('coach seed', json.dumps(seeded), flush=True)
+                out['coach'] = coach.tick()
                 if out['coach'].get('sent') or out['coach'].get('error'): print('coach', json.dumps(out['coach'])[:300], flush=True)
             except Exception as e: out['coach'] = {'error': str(e)[:200]}
             return send('200 OK', out)
