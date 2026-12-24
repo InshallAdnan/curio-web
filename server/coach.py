@@ -791,7 +791,50 @@ def panel(a=None):
             'cfg': cfg, 'slots': SLOTS, 'schedule': nxt, 'goals': G, 'mistakes': mistakes(), 'areas': AREAS, 'checks': checks(None, G),
             'log': _db([('SELECT * FROM coach_log ORDER BY ts DESC LIMIT 60', ())])[0].dicts(),
             'whatsapp': {'connected': bool(wa._cloud() and st.get('owner')), 'open_until': open_until, 'open': time.time() < open_until - 1800},
-            'today': __import__('home')._today_part() if access().get('tracker') else None}
+            'today': __import__('home')._today_part() if access().get('tracker') else None,
+            'next': next_checkin(cfg), 'week': (G.get('this_week') or {})}
+
+
+def next_checkin(cfg=None, now=None):
+    """the next check-in the coach will write (today's still-open slots first, else tomorrow's first)"""
+    cfg = cfg or config(); now = now or datetime.now()
+    if not cfg.get('on'): return None
+    st = ai.kv_get('coach_state') or {}; done = (st.get('days') or {}).get(now.strftime('%Y-%m-%d')) or {}
+    lab = {s['id']: s['label'] for s in SLOTS}
+    sl = sorted((cfg['times'].get(sid) or '', sid) for sid in INTENSITY.get(cfg['intensity'], []) if cfg['times'].get(sid))
+    for at, sid in sl:
+        if at > now.strftime('%H:%M') and sid not in done: return {'id': sid, 'label': lab.get(sid, sid), 'at': at, 'day': 'today'}
+    if sl: return {'id': sl[0][1], 'label': lab.get(sl[0][1], sl[0][1]), 'at': sl[0][0], 'day': 'tomorrow'}
+    return None
+
+
+def talk(a=None):
+    """the latest talk with the coach (Tracker › Coach shows its last messages and continues it)"""
+    import brain
+    a = a or {}
+    cid = a.get('id')
+    if not cid:
+        c = next((r for r in brain.chats({}) if r.get('src') == 'coach'), None)
+        cid = c and c['id']
+    if not cid: return {'id': None, 'msgs': []}
+    r = brain.chat({'id': cid}) or {}
+    msgs = [{'role': m.get('role'), 'content': str(m.get('content') or '')[:3000], 'ts': m.get('ts')} for m in (r.get('msgs') or [])
+            if m.get('role') in ('user', 'assistant') and isinstance(m.get('content'), str)][-int(a.get('n') or 8):]
+    return {'id': cid, 'title': r.get('title'), 'msgs': msgs}
+
+
+def brief(a=None):
+    """a small, quick look for Tracker › Home and the top of Tracker › Coach: the last check-in, the next one, warnings, this week"""
+    import wa
+    cfg = config(); st = wa._st()
+    last = _db([('SELECT kind, style, text, ts, status, channel FROM coach_log ORDER BY ts DESC LIMIT 1', ())])[0].dicts()
+    open_until = (st.get('last_in_ts') or 0) + 24 * 3600
+    G = goals()
+    return {'on': bool(cfg.get('on')), 'last': last[0] if last else None, 'next': next_checkin(cfg),
+            'whatsapp': {'connected': bool(wa._cloud() and st.get('owner')), 'open': time.time() < open_until - 1800, 'open_until': open_until},
+            'warn': [c for c in checks(None, G) if c['level'] == 'warn'],
+            'week': [w for w in G['week_items'] if w['status'] in ('active', 'done')],
+            'watch': [{'id': m['id'], 'title': m['title'], 'lesson': m.get('lesson') or '', 'times': m.get('times') or 1} for m in mistakes() if m['status'] == 'active'][:3]}
 
 
 def preview(a):
@@ -811,7 +854,7 @@ OPS = {'panel': panel, 'save_profile': save_profile, 'note_save': note_save, 'no
        'set_config': set_config, 'goals': goals, 'goal_save': goal_save, 'goal_archive': goal_archive, 'week_save': week_save,
        'move_week_item': move_week_item, 'preview': preview, 'send_now': send_now,
        'mistakes': mistakes, 'mistake_save': mistake_save, 'mistake_archive': mistake_archive, 'checks': checks,
-       'plan_links': plan_links, 'move_dreams': move_dreams}
+       'plan_links': plan_links, 'move_dreams': move_dreams, 'brief': brief, 'talk': talk}
 
 
 def call(op, args):

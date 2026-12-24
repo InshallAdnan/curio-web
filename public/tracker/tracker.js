@@ -43,10 +43,17 @@
 
   // ── tabs ──
   // like the desktop 10.42+: Notes and Tasks right after Home; Quit is for anything (smoking, NoFap…)
-  const TABS = [['home', 'Home'], ['notes', 'Notes'], ['tasks', 'Tasks'], ['checkins', 'Check-ins'], ['habits', 'Habits'], ['nudges', 'Nudges'], ['inspo', 'Inspo'], ['sleep', 'Sleep'], ['quit', 'Quit']];
-  let cur = (location.hash.slice(1) || 'home');
+  // 10.95: the Coach lives here (right after Home) — it watches the whole Tracker and talks to you
+  const ONLY = new URLSearchParams(location.search).get('only');           // the desktop's Tracker shows only the Coach page (?only=coach)
+  const DESK = new URLSearchParams(location.search).get('desk') === '1';
+  let TABS = [['home', 'Home'], ['coach', 'Coach'], ['notes', 'Notes'], ['tasks', 'Tasks'], ['checkins', 'Check-ins'], ['habits', 'Habits'], ['nudges', 'Nudges'], ['inspo', 'Inspo'], ['sleep', 'Sleep'], ['quit', 'Quit']];
+  if (ONLY === 'coach') { TABS = [['coach', 'Coach']]; document.documentElement.classList.add('only-coach'); }
+  let cur = ONLY === 'coach' ? 'coach' : (location.hash.slice(1) || 'home');
+  let coachSec = null;
+  const openCoach = (section) => { coachSec = section || null; if (window.TrackerCoach && section) TrackerCoach.open(section); cur = 'coach'; location.hash = 'coach'; nav(); draw(); };
   function nav() {
     const tb = document.querySelector('.tbar');                       // 10.69: “Tracker · Tuesday, 8 December” on top, like the desktop
+    if (ONLY === 'coach') { if (tb) tb.style.display = 'none'; return; }
     if (tb && !document.getElementById('thead')) tb.prepend(h('div', { class: 'in thead', id: 'thead' }, h('h1', {}, 'Tracker'),
       h('div', { class: 'faint' }, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))));
     $('#nav').replaceChildren(...TABS.map(([k, t]) => h('button', { class: 'tab' + (k === cur ? ' on' : ''), onclick: () => { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); cur = k; location.hash = k; nav(); draw(); } }, t))); }
@@ -56,6 +63,11 @@
     try { await (V[cur] || V.home)(p); } catch (e) { p.replaceChildren(h('div', { class: 'card' }, h('b', {}, 'Could not load: '), e.message)); }
   }
   const V = {};
+  V.coach = async (p) => {                                            // 10.95: Tracker › Coach (coach.js)
+    if (!window.TrackerCoach) { p.replaceChildren(h('div', { class: 'card' }, 'The coach is still loading…')); return; }
+    const sec = coachSec; coachSec = null;
+    await TrackerCoach.render(p, { h, toast, sheet, field, inp, chk, desk: DESK }, sec);
+  };
 
   // ── 10.83: the task timer (Start / Stop, or Pomodoro 25 + 5) — a bar on top while it runs ──
   const TM = { f: null, got: 0, phase: null };
@@ -82,7 +94,8 @@
       f.task_id ? h('button', { class: 'btn sm primary', onclick: () => timerAct({ act: 'done' }, 'Done ✓ — time saved') }, 'Done') : null));
   }
   setInterval(timerPaint, 1000); setInterval(timerLoad, 30000);
-  window.addEventListener('message', (e) => { if (e.data === 'curio-timer') timerLoad(); });
+  window.addEventListener('message', (e) => { if (e.data === 'curio-timer') timerLoad();
+    if (e.origin === location.origin && e.data && e.data.curio === 'coach') openCoach(e.data.section || 'today'); });
   const playBtn = (x) => h('button', { class: 'btn sm play', title: 'Start a timer on this', onclick: (e) => { e.stopPropagation(); startTimer(x.id, x.title); } }, '▶');
 
   // ── Home ──
@@ -101,6 +114,16 @@
     const els = [h('div', { class: 'card hero' }, h('div', { class: 'grow' }, h('div', { class: 'g' }, greet), h('div', { class: 't' }, !d.total ? 'Nothing planned yet' : !left ? 'Everything is done today' : `${left} thing${left > 1 ? 's' : ''} left today`),
       nxt.length ? h('div', { class: 'n', html: `Next: <b>${nxt[0].title}</b> at ${t12(nxt[0].time)}` }) : null, d.top3.length ? h('div', { class: 'n', html: `Main thing: <b>${d.top3[0].title}</b>` }) : null), ring)];
     const mini = h('div', { class: 'grid2' });
+    if (window.TrackerCoach) {                                         // 10.95: the coach's last word + the next check-in
+      const cc = h('div', { class: 'card co-home', onclick: () => openCoach('today') }, h('h3', {}, 'Coach', h('span', { class: 'sp' }), h('span', { class: 'faint' }, 'Talk →')), h('div', { class: 'faint' }, '…'));
+      mini.append(cc);
+      TrackerCoach.brief().then(b => {
+        const msg = b.last ? String(b.last.text || '').replace(/```[\s\S]*?```/g, ' ').split('\n').filter(l => !l.includes('|')).join(' ').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim() || 'A new check-in is waiting.' : 'No check-in yet — say hi to your coach.';
+        cc.replaceChildren(h('h3', {}, 'Coach', h('span', { class: 'sp' }), b.warn.length ? h('span', { class: 'pill', style: { '--c': 'var(--poor)' } }, b.warn.length + ' to look at') : null),
+          h('div', { class: 'co-hmsg' }, msg.length > 150 ? msg.slice(0, 150) + '…' : msg),
+          h('div', { class: 'faint', style: { marginTop: '6px' } }, b.next ? `Next: ${b.next.label} · ${b.next.at}${b.next.day === 'tomorrow' ? ' tomorrow' : ''}` : 'The coach is off', ' · Talk →'));
+      }).catch(() => cc.remove());
+    }
     if (d.sleep) mini.append(h('div', { class: 'card', onclick: () => { cur = 'sleep'; location.hash = 'sleep'; nav(); draw(); } }, h('h3', {}, 'Sleep', h('span', { class: 'sp' }), h('span', { class: 'pill', style: { '--c': d.sleep.color } }, d.sleep.grade)),
       h('div', { class: 'big', style: { color: d.sleep.color } }, hm(d.sleep.minutes)), h('div', { class: 'muted' }, `${t12(d.sleep.bed.slice(11, 16))} → ${t12(d.sleep.wake.slice(11, 16))}`)));
     for (const q of d.quit) mini.append(h('div', { class: 'card' }, h('h3', {}, q.name), h('div', { class: 'row' }, h('div', { class: 'big' }, q.days), h('div', { class: 'muted' }, 'days without it', h('br'), `best ${q.best}`)),
@@ -457,13 +480,12 @@
   let IN = { year: new Date().getFullYear(), sec: null };
   V.inspo = async (p) => {
     const d = await api('inspo'); const yr = IN.year;
-    const toPipe = () => { try { localStorage.setItem('curio-ai-open', 'coach:goals'); } catch (e) { /* no storage */ }               // 10.94
-      if (window.parent !== window) window.parent.postMessage({ curio: 'go', to: 'ask', coach: 'goals' }, location.origin); else location.href = '/#/ask'; };
+    const toPipe = () => openCoach('goals');                               // 10.95: the coach is part of the Tracker now
     const plans = {}; const planSlot = (g) => { const s = h('span', {}); plans[g.id] = s; return s; };
     fetch('/api/coach', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Curio': '1' }, body: JSON.stringify({ op: 'plan_links' }) })
       .then(r => r.json()).then(j => { const L = (j && j.data) || {};                                 // each goal's plan in the Coach (milestones, this week)
         for (const id in plans) { const x = L[id]; plans[id].replaceChildren(x && (x.milestones || x.done)
-          ? h('span', { class: 'pill', style: { '--c': 'var(--accent)', cursor: 'pointer' }, title: 'Open its plan (Ask AI › Coach › Goals pipeline)', onclick: (e) => { e.stopPropagation(); toPipe(); } },
+          ? h('span', { class: 'pill', style: { '--c': 'var(--accent)', cursor: 'pointer' }, title: 'Open its plan (Tracker › Coach › Goals)', onclick: (e) => { e.stopPropagation(); toPipe(); } },
               `Plan: ${x.milestones} milestone${x.milestones === 1 ? '' : 's'}${x.done ? ` · ${x.done} done` : ''}${x.week ? ` · ${x.week} this week` : ''}`)
           : h('span', { class: 'pill', style: { '--c': 'var(--muted)', cursor: 'pointer' }, title: 'Plan it with your coach', onclick: (e) => { e.stopPropagation(); toPipe(); } }, 'No plan yet →')); } })
       .catch(() => { /* the plan pills are only extra */ });
@@ -473,8 +495,8 @@
       h('h3', {}, `${yr} Goals`, h('span', { class: 'sp' }), seg([['list', 'List'], ['pics', 'Pictures']], d.view, (k) => act('goal_view', { view: k })),
         h('button', { class: 'btn sm', onclick: () => { IN.year--; draw(); } }, '‹'), h('button', { class: 'btn sm', onclick: () => { IN.year++; draw(); } }, '›'),
         h('button', { class: 'btn sm', onclick: () => goalForm({ kind: 'goal' }) }, '+ Goal'),
-        h('button', { class: 'btn sm', title: 'Goals → this month → this week, with your coach (Ask AI › Coach)', onclick: toPipe }, 'Pipeline →')),
-      h('div', { class: 'faint', style: { marginBottom: '4px' } }, 'One list: the same goals and dreams are in Ask AI › Coach › Goals pipeline, where each gets its monthly and weekly plan.'));
+        h('button', { class: 'btn sm', title: 'Goals → this month → this week, with your coach (Coach › Goals)', onclick: toPipe }, 'Pipeline →')),
+      h('div', { class: 'faint', style: { marginBottom: '4px' } }, 'One list: the same goals and dreams are in Coach › Goals, where each gets its monthly and weekly plan.'));
     if (d.view === 'pics' && gs.length) gcard.append(h('div', { class: 'gtiles' }, ...gs.map(g => h('div', { class: 'gtile' + (g.done_at ? ' done' : '') },
       h('div', { class: 'gpic', style: g.pic ? { backgroundImage: `url("${g.pic}")` } : { background: NOTE[g.id % NOTE.length] }, onclick: () => g.page_id ? openDoc(g.page_id, g.title) : goalForm(g) }, g.pic ? null : (g.title || '?')[0].toUpperCase()),
       h('div', { class: 'row', style: { gap: '6px', marginTop: '6px' } }, chk(!!g.done_at, 'var(--good)', (on) => act('goal_done', { id: g.id, on })), h('b', { class: 'grow', onclick: () => goalForm(g) }, g.title)),

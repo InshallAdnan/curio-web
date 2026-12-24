@@ -230,3 +230,5 @@ svg { flex: none; }
 .cwarnbox { border-color: color-mix(in srgb, #f59e0b 45%, var(--line)); }
 .cmis { gap: 6px; } .cmis > span { color: var(--text); font-size: 13px; } .cpill.hot { background: color-mix(in srgb, var(--expense) 14%, transparent); color: var(--expense); }
 .notedchip { border: 1px solid var(--line); background: var(--card2); border-radius: 99px; padding: 3px 10px; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; } .notedchip:hover { color: var(--accent); border-color: var(--accent); }
+
+.ci .src.co { background: var(--accent); }   /* 10.95: a talk with the coach */

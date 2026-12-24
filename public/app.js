@@ -822,10 +822,17 @@
       if (e.origin !== location.origin || !e.data || e.data.curio !== 'go') return;
       if (e.data.to === 'pages' && e.data.doc) openPage(e.data.doc);
       location.hash = '#/' + e.data.to;
-      if (e.data.to === 'ask' && e.data.coach) setTimeout(() => {                 // 10.93: Tracker › Goals › Pipeline → Ask AI › Coach › Goals
-        const f = views.ask && views.ask.querySelector('iframe');
-        try { if (f) f.contentWindow.postMessage({ curio: 'coach', section: e.data.coach }, location.origin); } catch (err) { /* it opens from storage */ }
-      }, 120);
+      if (e.data.to === 'tracker' && e.data.coach) {                            // 10.95: the Coach lives in Tracker › Coach
+        const msg = { curio: 'coach', section: e.data.coach };
+        const send = (n = 0) => {
+          const f = views.tracker && views.tracker.querySelector('iframe');
+          if (!f) { if (n < 20) setTimeout(() => send(n + 1), 150); return; }
+          const post = () => { try { f.contentWindow.postMessage(msg, location.origin); } catch (err) { /* */ } };
+          let ready = false; try { ready = f.contentDocument && f.contentDocument.readyState === 'complete' && !!f.contentWindow.TrackerCoach; } catch (err) { /* */ }
+          if (ready) post(); else f.addEventListener('load', () => setTimeout(post, 300), { once: true });
+        };
+        setTimeout(send, 120);
+      }
     });
   }
   start();

@@ -115,7 +115,8 @@
     return new Date(d).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   }
   function chatItem(r, sub) {
-    const badge = r.src === 'whatsapp' ? h('span', { class: 'src wa', title: 'WhatsApp' }, 'WA') : r.src === 'desktop' ? h('span', { class: 'src pc', title: 'From the desktop app' }, 'PC') : null;
+    const badge = r.src === 'whatsapp' ? h('span', { class: 'src wa', title: 'WhatsApp' }, 'WA') : r.src === 'desktop' ? h('span', { class: 'src pc', title: 'From the desktop app' }, 'PC')
+      : r.src === 'coach' ? h('span', { class: 'src co', title: 'A talk with your coach (Tracker › Coach)' }, 'CO') : null;
     const more = h('button', { class: 'more', title: 'More', onclick: (e) => { e.stopPropagation(); chatMenu(e.currentTarget, r); } }, ic('more', 16));
     return h('div', { class: 'ci' + (cur && cur.id === r.id ? ' on' : ''), onclick: () => { openChat(r.id); openSide(false); } },
       badge, h('div', { class: 't' }, r.title || 'Chat', sub ? h('span', { class: 'sub' }, sub) : null), r.pinned ? h('span', { class: 'pin' }, '●') : null, more);
@@ -124,23 +125,14 @@
     const wa = CHATS.filter(r => r.src === 'whatsapp');
     tabsBox.replaceChildren(
       h('button', { class: TAB === 'chats' ? 'on' : '', onclick: () => { TAB = 'chats'; loadList(); } }, ic('chat', 14), 'Chats'),
-      h('button', { class: TAB === 'whatsapp' ? 'on' : '', onclick: () => { TAB = 'whatsapp'; loadList(); } }, ic('wa', 14), 'WhatsApp', wa.length ? h('span', { class: 'n' }, wa.length) : null),
-      h('button', { class: TAB === 'coach' ? 'on' : '', onclick: () => { TAB = 'coach'; loadList(); openCoach(COACH || 'today'); } }, ic('compass', 14), 'Coach'));
+      h('button', { class: TAB === 'whatsapp' ? 'on' : '', onclick: () => { TAB = 'whatsapp'; loadList(); } }, ic('wa', 14), 'WhatsApp', wa.length ? h('span', { class: 'n' }, wa.length) : null));   // 10.95: the Coach moved to the Tracker
     tabsBox.style.display = TAB === 'archived' ? 'none' : '';
     archBtn.classList.toggle('on', TAB === 'archived');
     if (FOUND) {
       listBox.replaceChildren(h('div', { class: 'grp' }, FOUND.length ? 'Found' : 'Nothing found'), ...FOUND.map(r => chatItem(r, r.snippet)));
       return;
     }
-    if (TAB === 'coach' && window.CurioCoach) {                      // 10.93: the Coach — its pages, then the talks with the coach
-      const out = [h('div', { class: 'grp' }, 'Coach')];
-      for (const [k, t, e] of CurioCoach.SECTIONS) out.push(h('div', { class: 'ci' + (COACH === k && !(cur && cur.id) ? ' on' : ''), onclick: () => { openCoach(k); openSide(false); } }, h('span', { class: 'cemoji' }, e), h('div', { class: 't' }, t)));
-      out.push(h('div', { class: 'grp', style: 'display:flex;align-items:center' }, 'Talks with your coach', h('span', { style: 'flex:1' }), h('button', { class: 'gbtn', title: 'New talk with your coach', onclick: () => newCoachChat() }, ic('plus', 14))));
-      const talks = CHATS.filter(r => r.src === 'coach');
-      out.push(...(talks.length ? talks.map(r => chatItem(r)) : [h('div', { class: 'emptylist' }, 'Talk to your coach about your day, your goals or how you feel.')]));
-      listBox.replaceChildren(...out); return;
-    }
-    let rows = TAB === 'whatsapp' ? wa : TAB === 'archived' ? CHATS : CHATS.filter(r => r.src !== 'whatsapp' && r.src !== 'coach');
+    let rows = TAB === 'whatsapp' ? wa : TAB === 'archived' ? CHATS : CHATS.filter(r => r.src !== 'whatsapp');   // talks with the coach show here too (badge CO)
     if (TAB === 'archived') rows = rows.slice();
     const out = []; let g = null;
     const sorted = rows.slice().sort((a, b) => (TAB !== 'archived' && (b.pinned - a.pinned)) || (b.updated - a.updated));
@@ -314,7 +306,7 @@
     const card = h('div', { class: 'card' });
     if (m.looked && m.looked.length) card.append(h('div', { class: 'looked' }, 'Looked in:', m.looked.slice(0, 5).map(x => h('span', {}, x))));
     if (remind) card.append(h('div', { class: 'looked' }, h('span', {}, (m.kind === 'coach' ? '🧭 Coach check-in on WhatsApp · ' : '⏰ Reminder sent on WhatsApp · ') + fmtTime(m.ts))));
-    if (m.noted && m.noted.length) card.append(h('div', { class: 'looked' }, m.noted.map(n => h('button', { class: 'notedchip', onclick: () => openCoach('mistakes') }, (n.again ? '🧱 Happened again — counted in Mistakes & lessons: ' : '🧱 Noted in Mistakes & lessons: ') + n.title))));
+    if (m.noted && m.noted.length) card.append(h('div', { class: 'looked' }, m.noted.map(n => h('button', { class: 'notedchip', onclick: () => openCoach('mistakes') }, (n.again ? '🧱 Happened again — counted in Tracker › Coach › Mistakes: ' : '🧱 Noted in Tracker › Coach › Mistakes: ') + n.title))));
     card.append(h('div', { class: 'mdx', html: md(m.content, m) }));
     const srcs = m.sources || [];
     if (srcs.length) card.append(h('div', { class: 'srcs' }, srcs.map(srcCard)));
@@ -421,16 +413,10 @@
     if (r.status === 401) throw new Error('Signed out — open Curio again.');
     const j = await r.json(); if (j.error) throw new Error(j.error); return j.data;
   }
-  function openCoach(section) {
-    if (!window.CurioCoach) { toast('The Coach is still loading…'); return; }
-    clearInterval(poll); poll = null; TAB = 'coach'; COACH = section; cur = null;
-    const name = (CurioCoach.SECTIONS.find(x => x[0] === section) || [, 'Coach'])[1];
-    head.replaceChildren(h('button', { class: 'iconbtn menu-only', title: 'Menu', onclick: () => openSide(true) }, ic('menu', 19)), h('div', { class: 'title' }, 'Coach · ' + name), h('span', { class: 'badge coachb' }, 'Coach'));
-    composer.style.display = 'none'; waNote.remove(); log.style.display = 'none';
-    if (!coachEl.isConnected) main.insertBefore(coachEl, composer);
-    history.replaceState(null, '', location.pathname + location.search + '#coach=' + section);
-    CurioCoach.render(coachEl, section, { h, ic, toast, api: coachApi, open: openCoach, newChat: newCoachChat, go });
-    drawList();
+  function openCoach(section) {                                       // 10.95: the Coach lives in the Tracker now (Tracker › Coach)
+    if (DESK) { console.log('CURIO:' + JSON.stringify({ to: 'tracker', coach: section || 'today' })); return; }
+    if (window.parent !== window) window.parent.postMessage({ curio: 'go', to: 'tracker', coach: section || 'today' }, location.origin);
+    else location.href = '/tracker/index.html#coach';
   }
   function newCoachChat(text) {
     clearInterval(poll); poll = null; coachEl.remove(); log.style.display = ''; TAB = 'coach'; COACH = null;
@@ -444,8 +430,13 @@
       h('p', { class: 'sub' }, 'Honest, kind, and on your side. It knows your goals, today’s plan, your week and what you wrote about yourself — and keeps you on one main thing at a time.'),
       h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('b', {}, h('span', {}, '💬'), 'Start with'), q.map(t => h('button', { onclick: () => { input.value = t; ask(); } }, t)))));
   }
-  function openFromStore() {                                          // Tracker › Goals › "Pipeline" opens Coach › Goals here
-    try { const v = localStorage.getItem('curio-ai-open'); if (v && v.startsWith('coach:')) { localStorage.removeItem('curio-ai-open'); openCoach(v.slice(6) || 'today'); return true; } } catch (e) { /* no storage */ }
+  function openFromStore() {                                          // 10.95: Tracker › Coach › "Full chat" opens that talk here
+    try {
+      const v = localStorage.getItem('curio-ai-open'); if (!v) return false;
+      localStorage.removeItem('curio-ai-open');
+      if (v.startsWith('chat:') && v.length > 5) { openChat(v.slice(5)); return true; }
+      if (v.startsWith('coach:')) { openCoach(v.slice(6) || 'today'); return false; }
+    } catch (e) { /* no storage */ }
     return false;
   }
   window.addEventListener('focus', openFromStore); window.addEventListener('storage', openFromStore);
@@ -498,7 +489,7 @@
     drawModelChip(); await loadList();
     const cm = location.hash.match(/coach=(\w+)/);
     if (openFromStore()) return;
-    if (cm) { await loadList(); openCoach(cm[1]); return; }
+    if (cm) openCoach(cm[1]);
     const m = location.hash.match(/[#&]c=([\w-]+)/);
     await openChat(m ? m[1] : null);
     if (Q.get('q')) { input.value = Q.get('q'); ask(); }
