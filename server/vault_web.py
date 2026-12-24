@@ -50,6 +50,10 @@ def api(a):
     a = a or {}; op = a.get('op')
     with MW._lock:
         if op == 'list':
+            if not cut_done():                             # before the cut: what an older PC wrote into Docs comes into Morrow first
+                try: MW._round()
+                except Exception:
+                    import logging; logging.exception('vault list → docs round')
             rows = MW._db([('SELECT path, mtime, size FROM morrow_fs', ())])[0].rows
             files = {p: {'sig': f'{float(m or 0):.3f}:{int(s or 0)}', 'size': int(s or 0), 'mtime': float(m or 0)} for p, m, s in rows if ok_path(p)}
             return {'files': files, 'origin': MW._origin(), 'cut': bool(cut_done())}
