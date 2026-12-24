@@ -499,6 +499,7 @@
   window.CurioAsk = {
     ask: async (t) => { if (busy) return; await openChat(null); ask(t); },
     theme: (t) => { document.documentElement.dataset.theme = t; },
+    open: (id) => { if (id) openChat(id); },                          // 10.95: Tracker › Coach › "Full chat" on the desktop
   };
   start();
 })();
