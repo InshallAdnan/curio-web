@@ -93,7 +93,11 @@ def _bank_part():
 
 
 def _docs_part():
-    import pages
+    import pages, vault
+    if vault.cut():                                    # 10.96: recent Morrow pages (Docs is a separate app after the cut)
+        ps = [p for p in vault.pages() if p['kind'] != 'database' and not p['path'].startswith(('Curio Changes/', 'Curio Database', 'Welcome to Morrow', 'Templates/'))]
+        ps.sort(key=lambda p: p['mtime'], reverse=True)
+        return [dict(id=p['id'], title=p['title'], icon=p['icon'] or ('📔' if p['journal'] else '')) for p in ps[:6]]
     docs = pages.run(pages.list_docs)
     docs = [d for d in docs if not d.get('isArchived')]
     docs.sort(key=lambda d: d.get('updatedAt') or 0, reverse=True)

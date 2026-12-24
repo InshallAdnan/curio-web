@@ -95,7 +95,25 @@ def _save_ids(c, root, cdb, gdb, ex=None):
 def _sig(gs): return json.dumps([(g['id'], g['kind'], g['title'], g['why'], g.get('created'), g.get('done_at'), g.get('due'), g.get('page_id')) for g in gs])
 
 
+def _vault_links():
+    """10.96: after the cut — old Docs page id → its Morrow page (kept by vault_web.cut)"""
+    import vault, ai
+    if not vault.cut(): return None
+    return ai.kv_get('morrow_links') or {}
+
+
+def _vault_first(pids, kinds=('image',)):
+    import vault
+    links = _vault_links() or {}; out = {}
+    for pid in pids:
+        path = links.get(pid); t = vault.read(path) if path else None
+        m = re.search(r'!\[[^\]]*\]\(((?:https?://[^)\s]*?)?/api/file/[\w.-]+)\)', t or '')
+        if m: out[pid] = m.group(1)
+    return out
+
+
 def goal_pages(force=False):
+    if _vault_links() is not None: return None              # 10.96: Docs is a separate app after the cut — nothing written there
     st = tracker.run(lambda c: dict(gs=M.goals(c, 'goal') + M.goals(c, 'dream'), sig=M.setting(c, 'goal_pages_sig'), **_ids(c)))
     if not force and st['sig'] == _sig(st['gs']) and st.get('top') and st.get('v') == '2': return           # 10.51: once more to give Inspo its own pages
 
@@ -121,6 +139,7 @@ def goal_pages(force=False):
 
 
 def card_page(iid):
+    if _vault_links() is not None: raise ValueError('Docs is a separate app now — make the page in Morrow (Curio Database › Inspo).')
     st = tracker.run(lambda c: dict(it=next((x for x in M.inspo_items(c) if x['id'] == iid), None), **_ids(c)))
     it = st['it']
     if not it: raise ValueError('That card is gone.')
@@ -155,6 +174,8 @@ def media(pids):
     """10.68: the first picture or video on each page → {page id: {kind, url}} (Tracker › Inspo on the web)"""
     pids = [p for p in pids if p and p != '-']
     if not pids: return {}
+    if _vault_links() is not None:                          # 10.96: the goal's picture from its Morrow page
+        return {k: {'kind': 'image', 'url': v} for k, v in _vault_first(pids).items()}
     def go():
         out = {}
         for pid in pids:
@@ -167,6 +188,7 @@ def media(pids):
 def thumbs(pids):
     """the first picture on each page (a goal's picture on the web)"""
     if not pids: return {}
+    if _vault_links() is not None: return _vault_first(pids)   # 10.96: after the cut
     def go():
         out = {}
         for pid in pids:

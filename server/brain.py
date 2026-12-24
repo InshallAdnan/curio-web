@@ -231,7 +231,25 @@ def _day_of(title, props, created):
 
 
 def _notes():
-    """every Docs page and database entry (journal included) as plain text — read once per change of Docs"""
+    """every Docs page and database entry (journal included) as plain text — read once per change of Docs.
+    10.96: after the cut, Morrow's pages (Journal included) — Docs is a separate app then."""
+    import vault
+    if vault.cut():
+        out, seen = [], set()
+        for r in vault.pages():
+            if r['kind'] == 'database': continue
+            t = r['title']; body = r['text']
+            if t == 'Untitled' and not body.strip(): continue
+            sig = (t.lower(), body[:160])
+            if sig in seen: continue
+            seen.add(sig)
+            where = 'Journal' if r['journal'] else r['where']
+            props = json.dumps({k: v for k, v in r['props'].items() if isinstance(v, (str, int, float, list))}, ensure_ascii=False)
+            m = re.match(r'Journal/(\d{4}-\d\d-\d\d)', r['path'])
+            day = m.group(1) if m else next((str(v)[:10] for v in r['props'].values() if isinstance(v, str) and re.match(r'\d{4}-\d\d-\d\d', v)), '') or _day_of(t, '{}', r['mtime'])
+            out.append({'id': r['id'], 'title': t, 'icon': r['icon'], 'where': where, 'day': day, 'text': body,
+                        'low': (t + ' ' + body).lower(), 'tlow': t.lower(), 'journal': r['journal'] or bool(re.search(r'journal|diary', where or '', re.I))})
+        return out
     import pages
 
     def go():

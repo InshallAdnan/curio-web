@@ -118,7 +118,56 @@ body:has(nav.daily-nav) section.page-section[aria-label="Unlinked mentions"],bod
   },true);
   new MutationObserver(function(){requestAnimationFrame(mount)}).observe(document.documentElement,{childList:true,subtree:true});
 })();</script>
-    <script type="module" crossorigin src="./assets/index-y7u0Ulv3.js"></script>
+    <style>
+.cx-sys{border-top:1px solid var(--border);margin:0 0 4px;padding-top:4px}
+.cx-sys-head{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;cursor:pointer;color:var(--text-muted);font:inherit;font-size:var(--text-sm);padding:5px 10px;border-radius:6px;text-align:left}
+.cx-sys-head:hover{background:var(--hover)}
+.cx-sys-head .cx-car{display:inline-block;width:12px;transition:transform .15s}
+.cx-sys.open .cx-sys-head .cx-car{transform:rotate(90deg)}
+.cx-sys-list{display:none;list-style:none;margin:0;padding:0 0 2px 10px}
+.cx-sys.open .cx-sys-list{display:block}
+.cx-sys-list button{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;cursor:pointer;color:var(--text);font:inherit;font-size:var(--text-sm);padding:4px 10px;border-radius:6px;text-align:left}
+.cx-sys-list button:hover{background:var(--hover)}
+.cx-sys-hide{display:none!important}
+</style>
+<script>(function(){                                        /* Curio 10.87: Morrow's own system pages live in a closed list above Import */
+  var SYS=['Welcome to Morrow','Curio Changes','Curio Database'];
+  var KEY='curio-morrow-system-open';
+  function title(li){var t=li.querySelector(':scope > .tree-row .tree-title, :scope > div > .tree-row .tree-title, .tree-title');return t?t.textContent.trim():''}
+  function rows(){                                          /* top-level rows of Pages + Favourites whose title is a system page */
+    var out=[];
+    document.querySelectorAll('ul.page-tree > li, ul.flat-list > li').forEach(function(li){var t=title(li);if(SYS.indexOf(t)>-1)out.push([t,li])});
+    return out}
+  function build(){
+    var foot=document.querySelector('.sidebar-footer');if(!foot)return;
+    var found=rows();
+    found.forEach(function(x){x[1].classList.add('cx-sys-hide')});
+    var box=foot.querySelector('.cx-sys');
+    if(!box){
+      var open=false;try{open=localStorage.getItem(KEY)==='1'}catch(e){}
+      box=document.createElement('div');box.className='cx-sys'+(open?' open':'');
+      var head=document.createElement('button');head.type='button';head.className='cx-sys-head';
+      head.innerHTML='<span class="cx-car">▸</span><span>System pages</span>';
+      head.addEventListener('click',function(){box.classList.toggle('open');try{localStorage.setItem(KEY,box.classList.contains('open')?'1':'0')}catch(e){}});
+      var ul=document.createElement('ul');ul.className='cx-sys-list';box.append(head,ul);foot.prepend(box)}
+    var ul=box.querySelector('.cx-sys-list'),have=[].map.call(ul.children,function(b){return b.dataset.t}).join('|');
+    var seen={},items=[];
+    found.forEach(function(x){if(!seen[x[0]]&&x[1].closest('ul.page-tree')){seen[x[0]]=1;items.push(x)}});
+    found.forEach(function(x){if(!seen[x[0]]){seen[x[0]]=1;items.push(x)}});
+    items.sort(function(a,b){return SYS.indexOf(a[0])-SYS.indexOf(b[0])});
+    if(items.map(function(x){return x[0]}).join('|')===have)return;
+    ul.innerHTML='';
+    items.forEach(function(x){
+      var li=document.createElement('li'),b=document.createElement('button');b.type='button';li.dataset.t=x[0];
+      var ic=x[1].querySelector('.tree-icon');b.innerHTML=(ic?ic.outerHTML:'')+'<span></span>';b.lastChild.textContent=x[0];
+      b.addEventListener('click',function(){var t=x[0],now=rows().filter(function(y){return y[0]===t}),li=(now.find(function(y){return y[1].closest('ul.page-tree')})||now[0]||x)[1],r=li.querySelector('.tree-row');if(r)r.click()});
+      li.append(b);ul.append(li)})}
+  var busy=false;
+  new MutationObserver(function(){if(busy)return;busy=true;requestAnimationFrame(function(){try{build()}finally{busy=false}})})
+    .observe(document.documentElement,{childList:true,subtree:true});
+})();</script>
+
+<script type="module" crossorigin src="./assets/index-y7u0Ulv3.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Dd_uD5pT.js">
     <link rel="modulepreload" crossorigin href="./assets/ui-CVOe1n-p.js">
     <link rel="modulepreload" crossorigin href="./assets/preload-helper-CRzLMJPS.js">

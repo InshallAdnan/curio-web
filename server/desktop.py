@@ -5,7 +5,7 @@ You make a desktop key here (Settings › Connect desktop) and paste it into the
   GET /api/desktop/pull?part=…     → every row of Finance ('finance'), Pages ('pages') or Tracker ('tracker'), gzip'd JSON
   (pictures come from the existing GET /api/file/<id>)
 Only a SHA-256 of each key is kept (table desktop_keys); the key itself is shown once. Revoke it any time."""
-import base64, gzip, hashlib, json, re, secrets, time
+import threading, base64, gzip, hashlib, json, re, secrets, time
 
 import tdb, fin, pages, tracker
 
@@ -49,6 +49,9 @@ def call(op, args):
 
 
 # ───────────────────────── desktop side (key in the Authorization header) ─────────────────────────
+CUR = threading.local()
+
+
 def check(env):
     """→ True when the request carries a live desktop key."""
     auth = env.get('HTTP_AUTHORIZATION') or ''
@@ -58,6 +61,7 @@ def check(env):
     if not rows: return False
     try: _db([('UPDATE desktop_keys SET last_used=? WHERE id=?', (time.time(), rows[0][0]))])
     except Exception: pass
+    CUR.kid = rows[0][0]                                              # 10.96: which PC is asking (vault sync keeps a list)
     return True
 
 
@@ -257,7 +261,8 @@ def morrow_prefs(args):
 KEY_OPS = {'lib_text_push': lambda a: __import__('saves').push(a), 'lib_text_hashes': lambda a: __import__('saves').hashes(a),   # 10.90
            'morrow_prefs': morrow_prefs, 'push': push, 'lib_save': lib_save, 'lib_board': lib_board, 'log_push': log_push, 'log_pull': log_pull,
            'ai_ask': ai_ask, 'ai_card': ai_card, 'ai_chat': lambda a: __import__('ai').chat(a),
-           'ai_import': lambda a: __import__('brain').import_chats(a)}   # 10.91: the desktop's old Ask AI chats go online once
+           'ai_import': lambda a: __import__('brain').import_chats(a),   # 10.91: the desktop's old Ask AI chats go online once
+           'vault': lambda a: __import__('vault_web').api(a)}            # 10.96: Morrow the same on every PC and the web (no Docs in between)
 
 
 def key_call(op, args):

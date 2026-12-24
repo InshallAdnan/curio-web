@@ -31,7 +31,7 @@
     if (DESK) { console.log('CURIO:' + JSON.stringify({ to, ...extra })); return; }      // the desktop app listens (no page change)
     if (inFrame) window.parent.postMessage({ curio: 'go', to, ...extra }, location.origin); else location.href = '/#/' + to;
   };
-  const openPage = (id) => go('pages', { doc: id });
+  const openPage = (id) => String(id).startsWith('#/') ? go('morrow', { hash: id }) : String(id).startsWith('m:') ? go('morrow', { hash: '#/journal' }) : go('pages', { doc: id });   // 10.96: Morrow pages after the cut
   const openSave = (s) => { if (DESK) go('save', { pk: s.pk, url: s.url || '' }); else if (s.url) window.open(s.url, '_blank', 'noopener'); };
 
   // ── icons ──

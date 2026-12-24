@@ -448,6 +448,15 @@ def media_candidates(acc, n=4):
         kind_ids = {r['id'] for r in _kind_entries()} if acc.get('journal') else set()
         goal_pages = {g['page_id'] for g in _tracker_goals() if g.get('page_id')} if acc.get('goals') else set()
 
+        def go_vault():                                # 10.96: after the cut — pictures in Morrow's Journal notes
+            import vault
+            q = []
+            for r in vault.pages():
+                if not r['journal'] or r['id'] not in kind_ids: continue
+                for m in re.finditer(r'!\[[^\]]*\]\((?:https?://[^)\s]*?)?/api/file/([\w.-]+)\)', r['body'] or ''):
+                    q.append({'id': m.group(1), 'from': 'journal', 'title': r['title'], 'page': r['id']})
+            return q
+
         def go():
             with pages.connect() as c:
                 dbt = {r['id']: r['title'] or '' for r in c.execute('SELECT id, title FROM dbs')}
@@ -462,7 +471,8 @@ def media_candidates(acc, n=4):
                         mm = re.search(r'/api/file/([\w.-]+)', u or '')
                         if mm: q.append({'id': mm.group(1), 'from': 'journal' if is_j else (where or 'Docs'), 'title': r['title'] or '', 'page': r['id']})
                 return q
-        allq = pages.run(go)
+        import vault
+        allq = go_vault() if vault.cut() else pages.run(go)
         for x in allq:
             if x['page'] in goal_pages: x['from'] = 'goal picture'
         random.shuffle(allq)
@@ -766,7 +776,13 @@ def seed_import():
 
 # ───────────────────────── the Coach panel ─────────────────────────
 def _docs_dbs():
-    import pages
+    import pages, vault
+    if vault.cut():                                    # 10.96: Morrow's databases after the cut
+        out, seen = [], set()
+        for p in sorted(vault.pages(), key=lambda p: p['title'].lower()):
+            if p['kind'] != 'database': continue
+            t = p['title']; out.append({'id': p['path'], 'title': t, 'n': len(vault.rows(p['path'])), 'copy': t.lower() in seen}); seen.add(t.lower())
+        return sorted(out, key=lambda x: -x['n'])
     def go():
         with pages.connect() as c:
             rows = c.execute('SELECT b.id, b.title, COUNT(d.id) AS n FROM dbs b LEFT JOIN docs d ON d.db=b.id AND d.archived=0 GROUP BY b.id ORDER BY n DESC').fetchall()

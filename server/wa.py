@@ -337,7 +337,11 @@ def _write_ctx(st=None):
     def docs_part():
         rec = list((st or {}).get('recent_rows') or [])
         dbid = dbs().get('curio changes')
-        if dbid:
+        import vault
+        if dbid and vault.cut():
+            rows = [{'id': r['path'], 'title': r['title']} for r in vault.rows(dbid)[-8:]]
+            rec += [{'id': r['id'], 'title': r['title'], 'page': 'Curio Changes'} for r in rows if r['id'] not in {x['id'] for x in rec}]
+        elif dbid:
             rows = pages.run(lambda: pages.db_get(dbid))['rows'][-8:]
             rec += [{'id': r['id'], 'title': r['title'], 'page': 'Curio Changes'} for r in rows if r['id'] not in {x['id'] for x in rec}]
         return ('Recent Docs entries (row id: page › title): ' + '; '.join(f"{r['id']}: {r['page']} › {r['title']}" for r in rec[-14:])) if rec else ''
@@ -408,8 +412,9 @@ def _write_ctx(st=None):
 
 
 def _doc_dbs():
-    """page title (lower) → database id, for pages that hold a database"""
-    import pages
+    """page title (lower) → database id, for pages that hold a database (10.96: after the cut, Morrow's databases → path)"""
+    import pages, vault
+    if vault.cut(): return vault.databases()
     return pages.run(_doc_dbs_in)
 
 
@@ -432,7 +437,8 @@ def _para(text):
 
 
 def _find_page(name):
-    import pages
+    import pages, vault
+    if vault.cut(): return vault.find_page(name)                       # 10.96: a Morrow page's path after the cut
     return pages.run(_find_page_in, name)
 
 
@@ -463,9 +469,14 @@ def _append(pages, pid, blocks):
     pages.update(pid, {'content': json.dumps(old + blocks)}); return (doc or {}).get('title') or ''
 
 
+def _V():
+    import vault
+    return vault.cut()
+
+
 def _apply(adds, st):
     """10.71/10.72: run the AI's @@ lines (Tracker, Finance, Docs). Deletes wait for "haan" / "save". → lines for the reply"""
-    import tracker, fin, pages
+    import tracker, fin, pages, vault
     out = []
     for x in adds[:10]:
         k = x.get('kind'); name = x.get('title') or x.get('id') or k
@@ -541,6 +552,11 @@ def _apply(adds, st):
                 what = {'lend': 'lent', 'lent': 'lent', 'got_back': 'got_back', 'borrow': 'borrowed', 'borrowed': 'borrowed', 'paid_back': 'paid_back'}.get(str(x.get('what') or 'lent'), 'lent')
                 fin.call('udhaar_add', {'person': x['person'], 'what': what, 'amount': x['amount'], 'account': acc, 'date': x.get('date'), 'note': x.get('note') or ''})
                 out.append(f"✅ Lend & Borrow: {x['person']} · {what.replace('_', ' ')} · {float(x['amount']):g}" + (f" · {x['account']}" if acc else ''))
+            elif k == 'page_new' and _V():                              # 10.96: Morrow after the cut
+                parent = _find_page(x.get('parent')) if x.get('parent') else None
+                body = str(x.get('text') or '') + ('\n\n' + vault.blocks_md([_img_block(st)]) if x.get('image') else '')
+                vault.create_page(parent, str(x.get('title') or 'Untitled')[:200], body)
+                out.append(f"✅ Naya Morrow page: {x.get('title')}" + (f" (andar: {x.get('parent')})" if parent else ''))
             elif k == 'page_new':
                 parent = _find_page(x.get('parent')) if x.get('parent') else None
                 def mkp(x=x, parent=parent):
@@ -586,6 +602,15 @@ def _apply(adds, st):
                 dbs = _doc_dbs(); pg = str(x.get('page') or 'Curio Changes').strip().lower()
                 dbid = dbs.get(pg) or next((v for kk, v in dbs.items() if pg in kk), None)
                 if not dbid: raise ValueError(f"'{x.get('page')}' database nahi mila")
+                if _V():                                                # 10.96: a row of a Morrow database after the cut
+                    fm = vault.front(vault.split(vault.read(dbid) or '')[0]); props = {}
+                    for pr in ((fm.get('database') or {}).get('properties') or []) if isinstance(fm.get('database'), dict) else []:
+                        if pr.get('type') in ('status', 'select') and pr.get('name', '').lower() == 'status' and pr.get('options'): props[pr['name']] = pr['options'][0]['name']
+                        if pr.get('type') == 'date': props[pr['name']] = datetime.now(PK).strftime('%Y-%m-%d')
+                    body = str(x.get('details') or '')[:4000] + ('\n\n' + vault.blocks_md([_img_block(st)]) if x.get('image') else '')
+                    rid = vault.add_row(dbid, str(x.get('title') or '')[:200], props, body)
+                    st.setdefault('recent_rows', []).append({'id': rid, 'title': str(x.get('title') or ''), 'page': x.get('page') or 'Curio Changes'}); del st['recent_rows'][:-10]
+                    out.append(f"✅ {x.get('page') or 'Curio Changes'}: {x.get('title')}" + (' 🖼' if x.get('image') else '')); continue
                 def add_row(x=x, dbid=dbid):
                     d = pages.db_get(dbid); props = {}
                     for pr in d['db']['props']:
@@ -598,6 +623,13 @@ def _apply(adds, st):
                 rid = pages.run(add_row)
                 st.setdefault('recent_rows', []).append({'id': rid, 'title': str(x.get('title') or ''), 'page': x.get('page') or 'Curio Changes'}); del st['recent_rows'][:-10]
                 out.append(f"✅ {x.get('page') or 'Curio Changes'}: {x.get('title')}" + (' 🖼' if x.get('image') else ''))
+            elif k in ('row_add', 'page_add') and _V():                 # 10.96: add to a Morrow page / row after the cut
+                path = str(x.get('id') or '') if k == 'row_add' else _find_page(x.get('page'))
+                if not path or vault.read(path) is None: raise ValueError('entry nahi mili' if k == 'row_add' else f"page '{x.get('page')}' nahi mila")
+                md = str(x.get('text') or '')[:4000] + ('\n\n' + vault.blocks_md([_img_block(st)]) if x.get('image') else '')
+                if not md.strip(): raise ValueError('kya add karna hai?')
+                vault.update(path, append=md); title = (vault.front(vault.split(vault.read(path))[0]).get('title') or path.rsplit('/', 1)[-1][:-3])
+                out.append(f"✅ '{title}' mein add kiya" + (' 🖼' if x.get('image') else ''))
             elif k == 'row_add':
                 rid = str(x.get('id') or '')
                 def addr(x=x, rid=rid):

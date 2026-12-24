@@ -135,9 +135,24 @@ def _docs_rev():
     except Exception: return None
 
 
+_CUT = [None, 0.0]
+
+
+def _cut():
+    """has Morrow been cut from Docs (vault_web.cut)? asked at most every 30 s"""
+    if _CUT[0] or time.time() - _CUT[1] < 30: return bool(_CUT[0])
+    _CUT[1] = time.time()
+    try:
+        import ai; _CUT[0] = (ai.kv_get('morrow_docs_cut') or {}).get('at')
+    except Exception: pass
+    return bool(_CUT[0])
+
+
 def _round(force=False):
     """bring /tmp up to date, run the sync when Docs or the vault changed, save what changed"""
     _pull(); before = _walk()
+    if _cut():                                         # 10.96: after the cut Morrow is on its own — no Docs any more
+        _round.dirty = False; _push(before); return
     rev = _docs_rev()
     if force or rev != _last_docs_rev[0] or getattr(_round, 'dirty', False):
         try: _sync(force=force)

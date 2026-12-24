@@ -460,6 +460,14 @@ def _pages_context(q, n=5):
     import pages
     words = [w for w in re.findall(r'\w+', q.lower()) if len(w) > 2 and w not in _STOP][:8]
     if not words: return []
+    import vault
+    if vault.cut():                                   # 10.96: Morrow's pages after the cut (Docs is a separate app)
+        scored = []
+        for r in vault.pages():
+            title = r['title'].lower(); low = r['text'].lower(); s = sum(3 * title.count(w) + min(low.count(w), 5) for w in words)
+            if s: scored.append((s, r))
+        scored.sort(key=lambda x: -x[0])
+        return [{'id': r['id'], 'title': r['title'], 'icon': r['icon'], 'text': r['text'][:1500]} for _, r in scored[:n]]
     def go():
         with pages.connect() as c:
             rows = c.execute('SELECT id, title, content, icon FROM docs WHERE archived=0').fetchall()

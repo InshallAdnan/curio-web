@@ -290,8 +290,12 @@
   }
   function docsCard(d, wide) {
     const docs = d.docs || []; if (!docs.length) return null;
-    return h('div', { class: 'card ddocs' + (wide ? ' wide' : '') }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Recent pages'), h('a', { class: 'faint', href: '#/pages' }, 'Docs →')),
-      h('div', { class: 'links' }, docs.map(x => h('a', { href: '#/pages', onclick: () => openPage(x.id) }, h('span', {}, x.icon || '📄'), x.title))));
+    return h('div', { class: 'card ddocs' + (wide ? ' wide' : '') }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Recent pages'), h('a', { class: 'faint', href: docs.some(x => /^(#\/|m:)/.test(String(x.id))) ? '#/morrow' : '#/pages' }, docs.some(x => /^(#\/|m:)/.test(String(x.id))) ? 'Morrow →' : 'Docs →')),
+      h('div', { class: 'links' }, docs.map(x => {
+        const m = /^(#\/|m:)/.test(String(x.id));                               // 10.96: Morrow pages after the cut
+        return h('a', { href: m ? '#/morrow' : '#/pages', onclick: (e) => { if (!m) return openPage(x.id); e.preventDefault(); location.hash = '#/morrow';
+          if (String(x.id).startsWith('#/')) setTimeout(() => { const f = views.morrow && views.morrow.querySelector('iframe'); try { f.contentWindow.location.hash = x.id; } catch (err) { /* */ } }, 400); } },
+          h('span', {}, x.icon || '📄'), x.title); })));
   }
   let _soon = null;
   function refreshSoon(v) { clearTimeout(_soon); _soon = setTimeout(() => renderHome(v), 1500); }
@@ -822,6 +826,14 @@
       if (e.origin !== location.origin || !e.data || e.data.curio !== 'go') return;
       if (e.data.to === 'pages' && e.data.doc) openPage(e.data.doc);
       location.hash = '#/' + e.data.to;
+      if (e.data.to === 'morrow' && e.data.hash) {                             // 10.96: Ask AI opens a Morrow page
+        const go2 = (n = 0) => {
+          const f = views.morrow && views.morrow.querySelector('iframe');
+          if (!f) { if (n < 20) setTimeout(() => go2(n + 1), 150); return; }
+          try { f.contentWindow.location.hash = e.data.hash; } catch (err) { f.src = '/morrow/' + e.data.hash; }
+        };
+        setTimeout(go2, 120);
+      }
       if (e.data.to === 'tracker' && e.data.coach) {                            // 10.95: the Coach lives in Tracker › Coach
         const msg = { curio: 'coach', section: e.data.coach };
         const send = (n = 0) => {
