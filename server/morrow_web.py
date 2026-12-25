@@ -330,7 +330,7 @@ def call(name, args, token, body=None, query=None):
         return out, None, None
 
 
-_BARE = re.compile(r'!\[[^\]\n]*\]\(([0-9a-f]{12}\.[A-Za-z0-9]{2,5})\)')
+_BARE = re.compile(r'!?\[[^\]\n]*\]\(([0-9a-f]{12}\.[A-Za-z0-9]{2,5})\)')   # pictures and other files (videos)
 
 
 def _store_file(rel):
