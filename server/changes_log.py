@@ -65,6 +65,28 @@ Note
 
 Not tested
 - Desktop Morrow with the new pictures (Curio was closed on the home PC), the office PC."""),
+    ('10.96h', 'Web 10.96h + Desktop 10.87d — My Diary removed, new Accounts & IDs database', 'Done', """Asked on 26 Dec 2026 (00:35): My Diary was still on the home PC. Asked at 00:46: make a Morrow database of all my IDs from Notion's two Accounts databases, arranged properly.
+
+My Diary
+- Why it stayed: 5 diary entries have a video. The video link was written in two ways (desktop and web), so the check thought those 5 were not on Curio Web yet and kept My Diary every minute.
+- Fixed (desktop 10.87d, home PC; old file kept in _updates): the check now reads video links too. After Curio restarted, My Diary went to Morrow's Trash on the PC and on Curio Web. Two empty leftover pages on the web ("My Diary", "My Journal 22-24") were moved to Trash too. Nothing was deleted for good — empty the Trash yourself if you want.
+- Web 10.96h: videos and other files in Morrow pages open from Curio's own file store, like pictures.
+
+Accounts & IDs (new database under Pages)
+- 78 accounts from Notion › Personal Accounts › Accounts (63) and Home Accounts (15). 5 completely empty Notion rows were left out.
+- Columns: Category, Owner, Login, Status, Website, Password in Notion, Backup codes in Notion, Notion (link), Note, Created.
+- Views: All accounts (table), By category (board), By owner (board).
+- Categories: Email, Social Media, Bank & Wallets, Investments, Crypto, Freelance, Design & Stock, Work & Business, Other, Notes & Docs. Owners: Me, Mama, Baba, Fatima, Zunair, Aish, Family.
+- Tidied: names spelled right (Fiverr, Freepik, Microsoft, Pinterest, LinkedIn, Lensequee, EyeWink…); untitled Notion rows are "Untitled account" with a note; Notion's "ALL OK - UPDATED" is Status "OK - Updated"; Binance "disabled" is Status "Disabled".
+- Not copied on purpose: passwords, backup codes, card PINs and AI keys stay in Notion only (each row has a tick and an "Open in Notion" link). Wallet phone numbers show only the last 4 digits; the CNIC and investment account numbers used as logins (CDC Access, Al Meezan, JS Global) stay in Notion.
+- The Notion pages with details inside (Office Acc, Client Acc, Lensequee, EyeWink, ID docs…) were not opened; open them from the Notion link.
+
+Tested
+- Morrow on the web: the database opens with all 78 rows, table and board views show right. The home PC has the same 78 rows (vault sync).
+- My Diary is gone from Curio Web's Morrow and from the home PC's Morrow (it is in the Trash).
+
+Not tested
+- The office PC (needs Curio-10.87-Update.zip)."""),
 ]
 
 
