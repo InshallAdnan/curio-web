@@ -53,6 +53,18 @@ Not done yet
 Tested
 - On a copy of the data first (cut + layout), then live: the cut and the layout ran on Curio Web with no errors; checked in Chrome: Personal Media Manage › Media Manager with the 7 dashboards, no curio_id.
 - Not tested: Morrow on the desktop after the change (Curio was closed), the office PC."""),
+    ('10.96f', 'Web 10.96f + Desktop 10.87c — Morrow pictures show (galleries with covers), "On this page" fixed', 'Done', """Asked on 25 Dec 2026 (12:40): "On this page" was covering the text of wide pages; the pictures from Notion (movies, books, articles…) were not showing.
+
+Done
+- Pictures: Morrow's pages on Curio Web now point at their pictures as files (attachments/<id>, served from Curio's own file store) instead of a web link. They show at once — no "Load image" — and gallery cards get their cover picture. 173 pages changed. Checked live: Media Database - Main 92 of 100 cards with a picture (the other 8 have no picture in Notion's copy either), Book Database 12 of 12; pictures inside articles load.
+- "On this page": full-width pages keep room on the right for it, so it no longer sits on the text (web; desktop in 10.87c).
+- Desktop 10.87c: pictures stay "![x](id.jpg)" both ways; a picture a page needs is fetched into the vault's attachments folder. Put on the home PC (Curio was closed); the office zip has it too.
+
+Note
+- If Morrow is already open in a browser tab, reload the tab once (F5) to see the pictures.
+
+Not tested
+- Desktop Morrow with the new pictures (Curio was closed on the home PC), the office PC."""),
 ]
 
 
