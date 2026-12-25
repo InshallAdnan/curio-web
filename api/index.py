@@ -164,6 +164,13 @@ def _app(env, start):
                 if seeded: print('coach seed', json.dumps(seeded), flush=True)
                 moved = coach.move_dreams()                            # 10.94: once — About me's dreams → the one goals list (Tracker)
                 if moved: print('coach dreams moved', json.dumps(moved), flush=True)
+                try:                                                  # 10.96d: 25 Dec — Docs cut now (asked 25 Dec 02:17), then Personal Media Manage like Notion
+                    import vault_web, ai as _ai, pmm_notion
+                    if not vault_web.cut_done() and time.time() - float((_ai.kv_get('force_cut_1225') or {}).get('at') or 0) > 600:   # (a failed try waits 10 min)
+                        _ai.kv_set('force_cut_1225', {'at': time.time()}); print('morrow cut', json.dumps(vault_web.maybe_cut(force=True))[:400], flush=True)
+                    r = pmm_notion.run_once()
+                    if r: print('personal media manage like notion', json.dumps(r), flush=True)
+                except Exception as e: print('cut / pmm', e, flush=True)
                 try:                                                  # 10.96: Claude's Curio Changes entries, once each
                     import changes_log; w = changes_log.write_once()
                     if w: print('curio changes written', json.dumps(w)[:300], flush=True)
