@@ -815,11 +815,7 @@
       ? h('button', { class: 'tab', onclick: () => { $('#side').classList.add('open'); $('#scrim').classList.add('on'); } }, ic(i), h('span', {}, t))
       : h('a', { class: 'tab', href: '#/' + k, 'data-k': k }, ic(i), h('span', {}, t))));
     document.body.append(tb);
-    // 10.62: floating Ask AI button (like the desktop) — hidden on the Ask AI page
-    const fab = h('a', { href: '#/ask', class: 'ask-fab', title: 'Ask AI' }, '✦');
-    document.body.append(fab);
-    const fabShow = () => { fab.style.display = location.hash.startsWith('#/ask') ? 'none' : ''; };
-    window.addEventListener('hashchange', fabShow); fabShow();
+    // 10.96i: the floating Ask AI button (10.62) is gone — Inshall: "iski zaroorat nahi hai ab se". Ask AI stays in the menu.
     $('#menu').onclick = () => { $('#side').classList.add('open'); $('#scrim').classList.add('on'); };
     $('#scrim').onclick = () => { $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); };
     window.addEventListener('message', (e) => {

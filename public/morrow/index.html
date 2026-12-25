@@ -129,7 +129,7 @@ body:has(nav.daily-nav) section.page-section[aria-label="Unlinked mentions"],bod
 .cx-sys-list button{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;cursor:pointer;color:var(--text);font:inherit;font-size:var(--text-sm);padding:4px 10px;border-radius:6px;text-align:left}
 .cx-sys-list button:hover{background:var(--hover)}
 .cx-sys-hide{display:none!important}
-.page.width-full{padding-right:max(clamp(56px,8vw,140px),262px)!important}   /* 10.96f: "On this page" no longer sits on top of full-width pages */
+body:has(nav.page-outline.is-roomy) .page.width-full{padding-right:max(clamp(56px,8vw,140px),262px)!important}   /* 10.96f/10.96i: room for "On this page" only when the page shows it (databases use the full width) */
 
 </style>
 <script>(function(){                                        /* Curio 10.87: Morrow's own system pages live in a closed list above Import */

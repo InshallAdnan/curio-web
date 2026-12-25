@@ -87,6 +87,17 @@ Tested
 
 Not tested
 - The office PC (needs Curio-10.87-Update.zip)."""),
+    ('10.96i', 'Web 10.96i + Desktop 10.87e — no floating AI button, database pages use the full width', 'Done', """Asked on 26 Dec 2026 (01:14): remove the floating AI (✦) button in the corner; database tables (e.g. Accounts & IDs) left a big empty space on the right.
+
+Done
+- The floating ✦ Ask AI button is gone on Curio Web and on the desktop (home PC). Ask AI is still in the menu; Ctrl+Space no longer opens the small box.
+- Morrow full-width pages: the extra right space (262 px, kept for "On this page") is now used only when the page really shows "On this page". Database pages and pages without headings use the full width, with the same margin on both sides.
+
+Tested
+- Curio Web in Chrome: the Accounts & IDs table now reaches the right side; no ✦ button.
+
+Not tested
+- Desktop: needs Curio closed and opened again (home PC). The office PC needs the new update zip."""),
 ]
 
 
