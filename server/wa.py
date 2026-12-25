@@ -245,6 +245,9 @@ def handle(key, st, m, c=None):
     now = datetime.now(PK); text = ''; images = []; heard = ''
     t = m.get('type')
     if t == 'text': text = ((m.get('text') or {}).get('body') or '').strip()
+    btn = str(m.get('btn') or '')
+    if btn == 'rem:done': text = 'done'                                # 10.96k: the Done / Not today buttons under a reminder
+    elif btn == 'rem:skip': text = 'skip'
     elif t in ('audio', 'voice'):
         if not c: return 'Voice note yahan abhi nahi samajh sakta — likh kar bhejein.'
         try:
@@ -743,6 +746,44 @@ def cloud_send(c, to, text, st=None):
             if len(st.get('sent_ids', {})) > 40: st['sent_ids'] = dict(list(st['sent_ids'].items())[-40:])
 
 
+SITE = 'https://curio-web-self.vercel.app'
+PAGES = {'tracker': ('Tracker kholo', '/#/tracker'), 'coach': ('Coach kholo', '/#/tracker'), 'morrow': ('Morrow kholo', '/#/morrow'),
+         'journal': ('Journal kholo', '/#/morrow'), 'finance': ('Finance kholo', '/#/finance'), 'calendar': ('Calendar kholo', '/#/calendar')}
+
+
+def cloud_interactive(c, to, body, buttons=None, link=None, image_id=None, st=None):
+    """10.96k: a WhatsApp message with tap buttons (up to 3 quick replies) or one link button (like Jazz's "Claim Now!").
+    buttons = [(id, title ≤ 20)], link = (label ≤ 20, url). Free inside the 24 h window, like text. → the message ids."""
+    body = (body or '').strip()[:1024] or '…'
+    it = {'body': {'text': body}}
+    if image_id: it['header'] = {'type': 'image', 'image': {'id': image_id}}
+    if buttons:
+        it['type'] = 'button'
+        it['action'] = {'buttons': [{'type': 'reply', 'reply': {'id': str(i)[:256], 'title': str(t)[:20]}} for i, t in buttons[:3]]}
+    elif link:
+        it['type'] = 'cta_url'
+        it['action'] = {'name': 'cta_url', 'parameters': {'display_text': str(link[0])[:20], 'url': link[1]}}
+    else: raise ValueError('no buttons')
+    r = _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'recipient_type': 'individual', 'to': to, 'type': 'interactive', 'interactive': it})
+    ids = [mm.get('id') for mm in (r or {}).get('messages') or []]
+    if st is not None:
+        for mid in ids: st.setdefault('sent_ids', {})[mid] = body[:300]
+        if len(st.get('sent_ids', {})) > 40: st['sent_ids'] = dict(list(st['sent_ids'].items())[-40:])
+    return ids
+
+
+def _tap(m):
+    """10.96k: a tap on a button → a normal text message (the button's words); m['btn'] keeps its id"""
+    t = m.get('type')
+    if t == 'interactive':
+        o = m.get('interactive') or {}; r = o.get('button_reply') or o.get('list_reply') or {}
+        if r: m = {**m, 'type': 'text', 'text': {'body': r.get('title') or ''}, 'btn': r.get('id') or ''}
+    elif t == 'button':
+        o = m.get('button') or {}
+        m = {**m, 'type': 'text', 'text': {'body': o.get('text') or ''}, 'btn': o.get('payload') or ''}
+    return m
+
+
 def set_cloud(a):
     pid = re.sub(r'\D', '', str(a.get('phone_id') or ''))
     tok = str(a.get('token') or '').strip(); sec = str(a.get('app_secret') or '').strip()
@@ -808,7 +849,7 @@ def hook(raw, sig):
         if not frm or wid in seen: continue
         if st.get('owner') and frm != st['owner']: continue                 # only you: the first number that writes after Connect
         if time.time() - float(m.get('timestamp') or time.time()) > 3600: seen.append(wid); continue   # old (Meta retrying) — skip
-        st['owner'] = frm; seen.append(wid); del seen[:-60]; fresh.append(m)
+        st['owner'] = frm; seen.append(wid); del seen[:-60]; fresh.append(_tap(m))
         st['to'] = frm; st['last_in'] = datetime.now(PK).isoformat(timespec='seconds'); st['last_in_ts'] = time.time()
     if not fresh: return 'nothing new'
     _save(st)                                                                # kept before the slow AI part, so a retry is not answered twice
@@ -870,12 +911,13 @@ def _answer(c, q):
     return n
 
 
-FRESH_SYSTEM = """You write WhatsApp reminders from the user's own app (Curio) to the user — like a close friend texting, not a robot.
+FRESH_SYSTEM = """You are Inshall's coach (his accountability partner in his Curio app) writing his WhatsApp reminders — a close friend who is also
+a sharp coach: warm, honest, a little playful, never a robot, never shaming. Sometimes tie the task to why it matters (his goals), sometimes just a quick nudge.
 Rules:
 - One message per numbered item, 1-2 short lines, easy words. Mix English and Roman Urdu naturally (never Urdu script).
 - Every message must feel different: change the opening, the sentence shape and the tone (playful, calm, short, a small question…). Never start two of them the same way, and never repeat the wording of the "recently sent" lines.
 - Keep the thing itself clear and exact: the task / check-in / habit name must appear (you may shorten very long names). Keep any time given.
-- For a task or check-in, end with a light hint that a short reply like "done" works — say it differently each time.
+- For a task or check-in, tap buttons (Done / Not today) come under the message — do NOT explain how to reply.
 - For a nudge with a brief, follow the brief (when / how to remind, tone). If the brief says it is not the moment now, write SKIP for that number.
 - At most one emoji, and not ⏰ every time; sometimes none.
 - Never invent facts, numbers or advice that were not given.
@@ -930,7 +972,13 @@ def remind(items):
             if msg.strip().upper() == 'SKIP' and kind == 'nudge': continue
             if not msg or msg.strip().upper() == 'SKIP': msg = '⏰ ' + t + (f'\n{b}' if b else '')
             before = set(st.get('sent_ids', {}))
-            cloud_send(c, st['owner'], msg, st); n += 1
+            if kind in ('habit', 'task') and ref:                     # 10.96k: tap buttons instead of typing "done"
+                import random
+                yes, no = random.choice([('✅ Ho gaya', 'Aaj nahi'), ('✅ Done', '⏭ Skip'), ('✅ Kar liya', 'Abhi nahi'), ('👍 Done hai', 'Aaj chhor do')])
+                try: cloud_interactive(c, st['owner'], msg, buttons=[('rem:done', yes), ('rem:skip', no)], st=st)
+                except WAError as e: print('buttons', str(e)[:160], flush=True); cloud_send(c, st['owner'], msg, st)
+            else: cloud_send(c, st['owner'], msg, st)
+            n += 1
             st.setdefault('recent_out', []).append(msg[:160]); del st['recent_out'][:-10]
             try: __import__('brain').log_out(st, msg)               # 10.91: the reminder shows in the WhatsApp tab of Ask AI too
             except Exception as e: print('log_out', str(e)[:120], flush=True)

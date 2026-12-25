@@ -114,6 +114,20 @@ Tested
 
 Not tested
 - Desktop Morrow view until Curio is opened; office PC."""),
+    ('10.96k', 'Coach + WhatsApp — tap buttons, link buttons, a different format each time, coach voice for reminders', 'Done', """Asked on 26 Dec 2026 (01:56): make the coach simpler and more effective, with WhatsApp; buttons under the messages like Jazz's "Claim Now!"; every WhatsApp message should come in a different way and talk like the coach.
+
+Done (Curio Web, no desktop change needed)
+- Tracker reminders (tasks, check-ins) now come with two tap buttons — e.g. "✅ Ho gaya" / "Aaj nahi" (the words change each time). A tap marks exactly that task or check-in, same as typing "done".
+- Reminders are written in the coach's voice (honest, warm, a bit playful; sometimes why it matters for his goals).
+- Coach check-ins can now carry up to 3 tap answers (the coach writes them for its own question, e.g. "Client ka kaam" / "Curio" / "Abhi socha nahi") or one link button that opens a Curio page (Tracker, Morrow, Journal, Finance, Calendar). With a journal/goal picture, the picture sits on top of the buttons.
+- Formats rotate: the coach sees its last formats (buttons / link / picture / plain) and does not use the same one 3 times in a row; the message styles (question, scoreboard, progress bar, checklist, challenge, 1–5 scale, lesson…) already rotate.
+- A tapped coach button goes to the coach like a normal reply, with the message it answers.
+
+Tested
+- On a copy: the button and link messages are built the way WhatsApp's Cloud API expects; tapping "Ho gaya" marks the task done, "Aaj nahi" skips it; a coach check-in with buttons and one with a link button; formats recorded for rotation.
+
+Not tested
+- On the real WhatsApp (the PC is off, so no live test was sent). The first reminder or check-in that comes will show it. Buttons only work inside WhatsApp's free 24-hour window (after your last message) — same as all Curio messages now."""),
 ]
 
 

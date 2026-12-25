@@ -583,8 +583,13 @@ KINDS = {
 }
 FORMAT = """WhatsApp formatting: *bold*, _italic_, ```monospace``` (for small tables), "- " lists, emojis sparingly. At most ~9 lines.
 Do NOT start with the same greeting every time; often start straight with the point. Vary length: sometimes one line.
+TAP BUTTONS (WhatsApp): you may add up to 3 short reply buttons he can tap instead of typing (each ≤ 20 characters, Roman Urdu/English,
+e.g. "✅ Ho gaya", "Thora reh gaya", "Plan badlo", "1-2 ⚡", "Baat karni hai"). They must be real answers to YOUR question. OR, instead of
+buttons, one "link" to open a page of his app: tracker, morrow, journal, finance or calendar (when the next step is there). Vary it:
+look at RECENT FORMATS and don't use the same one 3 times in a row — sometimes buttons, sometimes a link, sometimes neither (a plain message,
+or a checklist / scale he answers by typing numbers). Not with "scoreboard" tables longer than ~900 characters.
 Answer with JSON only: {"style": "<one of the styles>", "text": "<the WhatsApp message>", "image": "<picture id or null>", "asks": true|false,
-"mistake": "<id of the mistake you brought up, or null>"}"""
+"mistake": "<id of the mistake you brought up, or null>", "buttons": ["<≤20 chars>", ...] or [], "link": "<tracker|morrow|journal|finance|calendar>" or null}"""
 
 
 def _recent_log(n=8):
@@ -609,6 +614,7 @@ def compose(kind, acc=None, cfg=None):
               ('\n\nPICTURES you may attach (id · from · page title):\n' + '\n'.join(f"{p['id']} · {p['from']} · {p['title'][:60]}" for p in pics) if pics else '') +
               '\n\nYOUR RECENT CHECK-INS (do not repeat their wording or style):\n' +
               ('\n'.join(f"{datetime.fromtimestamp(r['ts']):%a %H:%M} [{r['style']}] {r['text'][:140]}" for r in recent) or '-') +
+              '\n\nRECENT FORMATS (newest first): ' + (', '.join((ai.kv_get('coach_state') or {}).get('fmts', [])[:6]) or '-') +
               '\n\n' + FORMAT + '\n\n---\n' + ctx)
     text, _, _ = brain.llm([{'role': 'user', 'content': prompt}], BRIEF, None, 'low')
     m = re.search(r'\{.*\}', text or '', re.S)
@@ -616,7 +622,9 @@ def compose(kind, acc=None, cfg=None):
     except ValueError: j = {}
     out = {'style': str(j.get('style') or 'question')[:20], 'text': str(j.get('text') or text or '').strip()[:3000],
            'image': j.get('image') if j.get('image') in {p['id'] for p in pics} else None, 'asks': bool(j.get('asks', True)),
-           'mistake': j.get('mistake') if j.get('mistake') and re.fullmatch(r'[0-9a-f]{12}', str(j.get('mistake'))) else None}
+           'mistake': j.get('mistake') if j.get('mistake') and re.fullmatch(r'[0-9a-f]{12}', str(j.get('mistake'))) else None,
+           'buttons': [str(b).strip()[:20] for b in (j.get('buttons') or []) if str(b).strip()][:3] if isinstance(j.get('buttons'), list) else [],
+           'link': j.get('link') if j.get('link') in ('tracker', 'morrow', 'journal', 'finance', 'calendar') else None}
     if not out['text']: raise ValueError('The coach could not write a message.')
     return out
 
@@ -647,6 +655,7 @@ def _send_image(c, to, fid, caption, st):
                                  headers={'Authorization': f"Bearer {c['token']}", 'Content-Type': f'multipart/form-data; boundary={b}', 'User-Agent': 'Curio-Web'})
     with urllib.request.urlopen(req, timeout=60) as r: mid = json.loads(r.read() or b'{}').get('id')
     if not mid: raise ValueError('WhatsApp did not take the picture')
+    if caption is None: return mid                                  # 10.96k: just the uploaded picture (for a message with buttons)
     r = wa._g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'to': to, 'type': 'image', 'image': {'id': mid, 'caption': caption[:1000]}})
     for mm in (r or {}).get('messages') or []: st.setdefault('sent_ids', {})[mm.get('id')] = caption[:300]
 
@@ -658,10 +667,25 @@ def deliver(msg, kind, cfg=None, force=False):
     window = c and st.get('owner') and time.time() - (st.get('last_in_ts') or 0) < 23.5 * 3600
     if cfg.get('channel') == 'whatsapp' and window:
         try:
-            if msg.get('image') and len(text) <= 1000:
+            btns = msg.get('buttons') or []; link = msg.get('link'); fmt = 'buttons' if btns else 'link' if link else 'picture' if msg.get('image') else 'plain'
+            sent = False
+            if (btns or link) and len(text) <= 1024:                     # 10.96k: tap buttons / a link button (picture on top when there is one)
+                try:
+                    img = None
+                    if msg.get('image'):
+                        try: img = _send_image(c, st['owner'], msg['image'], None, st)
+                        except Exception as e: print('coach picture', str(e)[:160], flush=True)
+                    if btns: wa.cloud_interactive(c, st['owner'], text, buttons=[(f'coach:{i}', b) for i, b in enumerate(btns)], image_id=img, st=st)
+                    else:
+                        label, path = wa.PAGES[link]; wa.cloud_interactive(c, st['owner'], text, link=(label, wa.SITE + path), image_id=img, st=st)
+                    status = 'sent+' + fmt + ('+picture' if img else ''); sent = True
+                except Exception as e: print('coach buttons', str(e)[:160], flush=True)
+            if sent: pass
+            elif msg.get('image') and len(text) <= 1000:
                 try: _send_image(c, st['owner'], msg['image'], text, st); status = 'sent+picture'
                 except Exception as e: print('coach picture', str(e)[:160], flush=True); wa.cloud_send(c, st['owner'], text, st); status = 'sent'
             else: wa.cloud_send(c, st['owner'], text, st); status = 'sent'
+            cs = ai.kv_get('coach_state') or {}; cs['fmts'] = ([fmt] + cs.get('fmts', []))[:8]; ai.kv_set('coach_state', cs)
             st.setdefault('recent_out', []).append(text[:160]); del st['recent_out'][:-10]
             st['last_event'] = 'coach'
             brain.log_out(st, text, kind='coach')
