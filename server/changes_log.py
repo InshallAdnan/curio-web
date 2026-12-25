@@ -98,6 +98,22 @@ Tested
 
 Not tested
 - Desktop: needs Curio closed and opened again (home PC). The office PC needs the new update zip."""),
+    ('10.96j', 'Accounts & IDs — two tables (My Accounts, Family Accounts), sorted like Notion', 'Done', """Asked on 26 Dec 2026 (01:25): family IDs and my own IDs were separate tables in Notion; keep them separate, and keep the order (Google accounts first, then Snapchat etc., banks last).
+
+Done
+- Accounts & IDs is now a page with two databases: My Accounts (63, from Notion's Accounts) and Family Accounts (15, from Notion's Home Accounts). Nothing removed: the 78 pages were moved, not copied.
+- Order (a hidden Order column, sorted): My Accounts — Email (Google first) → Social Media (Instagram, Snapchat, Facebook, LinkedIn, Pinterest, Discord) → Freelance → Design & Stock → Work & Business → Other → Notes & Docs → Crypto → Investments → Bank & Wallets last. Family Accounts — by person (Mama, Baba, Fatima, Zunair, Aish, then others).
+- Views: My Accounts — All accounts, By category. Family Accounts — All accounts, By person.
+- The home PC got the same change directly (Curio was closed), checked byte for byte against Curio Web, so the sync sees no removals.
+
+Not done (on purpose)
+- Passwords, backup codes, PINs, keys and account numbers are still not copied (Claude may not enter or move them). Inshall can bring them himself with Notion's export → Morrow › Import, or type them in.
+
+Tested
+- Curio Web: both tables show, sorted as above (63 + 15 rows). Home PC folder has the same 63 + 15 files.
+
+Not tested
+- Desktop Morrow view until Curio is opened; office PC."""),
 ]
 
 
