@@ -33,6 +33,26 @@ Not tested yet
 - On your real PCs and the live data: both PCs were off tonight, so 10.87 is not installed anywhere yet and the cut has not happened.
 - The Notion copy (it runs on the PC with the saved Notion token).
 - Opening a Morrow page from an Ask AI source on the desktop opens Morrow on the Journal, not on that page."""),
+    ('10.96d', 'Web 10.96d + Desktop 10.87b — Docs cut done, Personal Media Manage like Notion', 'In progress', """Asked on 25 Dec 2026 (12:11): remove My Diary (it is in the Journal now); lay out Personal Media Manage like Notion's Media Manager (not Inspo, not Tasking; add YouTube Database = notes and My Project); every entry exactly as in Notion.
+
+Done
+- The Docs cut ran (Inshall said yes at 12:2x): Morrow no longer talks to Docs. Docs was copied to an archive (1021 pages, 40 databases, 59 page settings) and emptied. 133 pages that were only in Docs are in Morrow › From Docs. The "curio_id" property is gone from 406 Morrow pages.
+- Personal Media Manage: the page now shows "Media" and the Media Manager gallery, like Notion. Media Manager holds 7 dashboards — Media Database - Main, Book Database, Artical Database, Web Resources / BookMark, Grammari, Free Resources, My Own Case Studies — and each dashboard holds its database with every entry (242 pages moved, none removed or changed).
+- Desktop 10.87 installed on the home PC (backup before_10.87_20261225-071428); 10.87b: after the cut, old Docs copies are tidied into Morrow's trash on a PC's first meeting with Curio Web.
+- Notion's Tasking is not brought into Morrow (it lives in the Tracker).
+
+Waiting
+- My Diary: it goes to Morrow's Trash by itself once Curio is opened on the home PC — the Journal (124 entries, 64 pictures, with their labels) first goes to Curio Web, then My Diary is moved. Until then the Journal on the web has only the empty December notes.
+- Office PC: still on the old version — install Curio-10.87-Update.zip there before using Morrow (its old copy would put its Morrow pages in the trash; 10.87 brings them all back from Curio Web).
+
+Not done yet
+- My Project (3 databases: Work, My, My + 7 brand template pages) and YouTube Database = notes — not brought from Notion yet.
+- The 5 pages under Personal Media Manage in Notion (What is Dynamic Range…, Part 2: Designing a Perfume Bottle…, Character Introduction FREEZE EFFECT…, Designing a Brand for a REAL Client!, A Conversation with Kanwal Cheema) — not brought yet.
+- Dashboard covers: Notion's pictures are not copied; the gallery cards show no cover. Order of the cards is A–Z, not Notion's order.
+
+Tested
+- On a copy of the data first (cut + layout), then live: the cut and the layout ran on Curio Web with no errors; checked in Chrome: Personal Media Manage › Media Manager with the 7 dashboards, no curio_id.
+- Not tested: Morrow on the desktop after the change (Curio was closed), the office PC."""),
 ]
 
 
