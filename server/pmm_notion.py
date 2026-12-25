@@ -61,3 +61,26 @@ def run_once():
     res = {'at': time.time(), 'moved': len(moves), 'written': len(writes)}
     ai.kv_set('pmm_notion_done', res)
     return res
+
+
+
+_URL = re.compile(r'(!\[[^\]\n]*\]\()(?:https?://[^)\s/]+)?/api/file/([0-9a-f]{12}\.[A-Za-z0-9]{2,5})\)')
+
+
+def bare_pictures_once():
+    """25 Dec 2026, once: pictures in Morrow's pages point at the vault (attachments/<id>, served from Curio's file
+    store) instead of a web link — so they show at once (no "Load image") and galleries get their cover pictures."""
+    import ai, time, morrow_web as MW, vault_web
+    if not vault_web.cut_done() or ai.kv_get('bare_pictures_done'): return None
+    with MW._lock:
+        rows = MW._db([("SELECT path, data FROM morrow_fs WHERE CAST(data AS TEXT) LIKE '%/api/file/%'", ())])[0].rows
+        st, n = [], 0
+        for p, d in rows:
+            if not vault_web.ok_path(p): continue
+            t = d.decode('utf-8', 'replace') if isinstance(d, (bytes, bytearray)) else (d or '')
+            new = _URL.sub(lambda m: m.group(1) + m.group(2) + ')', t)
+            if new != t:
+                b = new.encode('utf-8'); st.append(('UPDATE morrow_fs SET data=?, mtime=?, size=? WHERE path=?', (b, time.time(), len(b), p))); n += 1
+        for i in range(0, len(st), 40): MW._db(st[i:i + 40])
+    ai.kv_set('bare_pictures_done', {'at': time.time(), 'pages': n})
+    return {'pages': n}

@@ -200,6 +200,11 @@ def _scan(token):
                 files.append({'path': rel, 'text': f.read_bytes().decode('utf-8', 'replace'), 'mtime': _ms(st.st_mtime), 'birthtime': _ms(st.st_mtime)})
             else: others.append(rel)
     _snaps[token] = snap
+    have = set(others)                                    # 10.96f: pictures kept in Curio's file store show as vault files
+    for f in files:
+        for fid in _BARE.findall(f['text']):
+            rel = 'attachments/' + fid
+            if rel not in have: others.append(rel); have.add(rel)
 
     def js(rel):
         try: return json.loads((VAULT / rel).read_text(encoding='utf-8'))
@@ -305,7 +310,9 @@ def call(name, args, token, body=None, query=None):
             else: raw.pop('name', None)
             f.write_text(json.dumps(raw, indent=2) + '\n', encoding='utf-8'); out = {'name': raw.get('name') or 'Curio'}
         elif name == 'vault_read_bytes':
-            p = _resolve((query or {}).get('path') or ''); return None, (p.read_bytes() if p.is_file() else None), 'application/octet-stream'
+            p = _resolve((query or {}).get('path') or '')
+            if p.is_file(): return None, p.read_bytes(), 'application/octet-stream'
+            data, mime = _store_file((query or {}).get('path') or ''); return None, data, mime or 'application/octet-stream'
         elif name in ('vault_create_file', 'vault_replace_file'):
             p = _resolve((query or {}).get('path') or '')
             if name == 'vault_create_file' and p.exists(): raise ValueError('A file with that name already exists.')
@@ -323,9 +330,29 @@ def call(name, args, token, body=None, query=None):
         return out, None, None
 
 
+_BARE = re.compile(r'!\[[^\]\n]*\]\(([0-9a-f]{12}\.[A-Za-z0-9]{2,5})\)')
+
+
+def _store_file(rel):
+    """attachments/<id> that is not in the vault → the picture from Curio's file store (the same as /api/file/<id>)"""
+    m = re.fullmatch(r'attachments/([0-9a-f]{12}\.[A-Za-z0-9]{2,5})', (rel or '').strip('/'))
+    if not m: return None, None
+    import r2, urllib.request
+    mime, data, rkey = r2.lookup(m.group(1))
+    if data is None and rkey and r2.on():
+        try:
+            with urllib.request.urlopen(urllib.request.Request(r2.read_url(rkey), headers={'User-Agent': 'Curio'}), timeout=60) as r: data = r.read()
+        except Exception: data = None
+    if isinstance(data, str): data = data.encode('latin-1', 'ignore')
+    elif data is not None and not isinstance(data, bytes): data = bytes(data)
+    return data, mime or mimetypes.guess_type(m.group(1))[0]
+
+
 def file(rel):
-    """/curio/file/vault/<path> — a picture in the vault (pictures from Docs are links to /api/file/…)"""
+    """/curio/file/vault/<path> — a picture in the vault (or, 10.96f, in Curio's file store under attachments/<id>)"""
     with _lock:
         _pull(); p = _resolve(rel)
-        if not p.is_file(): return None, None
+        if not p.is_file():
+            data, mime = _store_file(rel)
+            return (data, mime or 'application/octet-stream') if data else (None, None)
         return p.read_bytes(), mimetypes.guess_type(p.name)[0] or 'application/octet-stream'

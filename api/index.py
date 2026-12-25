@@ -170,6 +170,8 @@ def _app(env, start):
                         _ai.kv_set('force_cut_1225', {'at': time.time()}); print('morrow cut', json.dumps(vault_web.maybe_cut(force=True))[:400], flush=True)
                     r = pmm_notion.run_once()
                     if r: print('personal media manage like notion', json.dumps(r), flush=True)
+                    r = pmm_notion.bare_pictures_once()                # 10.96f: pictures as vault files (no "Load image", gallery covers)
+                    if r: print('morrow pictures', json.dumps(r), flush=True)
                 except Exception as e: print('cut / pmm', e, flush=True)
                 try:                                                  # 10.96: Claude's Curio Changes entries, once each
                     import changes_log; w = changes_log.write_once()
