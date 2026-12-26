@@ -73,6 +73,11 @@
   function setMode(m, n) { S.mode = m; if (n) S.days = n; store('mode', m); store('days', S.days); load(); }
 
   // ── events ──
+  function readable(hex) {
+    const m = /^#?([0-9a-f]{6})/i.exec(String(hex || '')); if (!m) return '#fff';
+    const n = parseInt(m[1], 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#1d1d22' : '#fff';
+  }
   function norm(e) {
     const isPage = String(e.source).startsWith('page:'), isMd = e.source === 'myday';     // Tracker: tasks, sleep, focus
     const allDay = !(isPage || isMd) || !!e.all_day;
@@ -85,7 +90,8 @@
     const bg = dark() ? ink + '33' : (isPage ? e.color : isMd ? ink + '22' : ink + '14');
     const movable = isPage || (isMd && !e.readonly) || ['income', 'expense', 'transfer'].includes(e.source);
     const past = e.source !== 'daily_total' && (allDay ? startOfDay(end) < startOfDay(new Date()) : end <= new Date());   // over: shown lighter, like Notion
-    return Object.assign({}, e, { isPage, isMd, allDay, s: start, e: end, ink, bg, movable, past });
+    const fg = readable(ink);                                                             // 10.97: solid blocks — white or dark words, whichever reads
+    return Object.assign({}, e, { isPage, isMd, allDay, s: start, e: end, ink, bg, fg, movable, past });
   }
   let EV = [];
   const trkOn = (e) => { const off = store('trk_off') || {}; return !(e.isMd && off[e.mgroup || '']); };
@@ -261,7 +267,7 @@
   // grid
   function chip(e) {
     const total = e.source === 'daily_total';
-    const el = h('div', { class: 'chip' + (total ? ' total' : '') + (e.past ? ' past' : '') + (S.sel === e.id ? ' sel' : ''), style: { '--ink': e.ink, '--bgc': e.bg }, 'data-id': e.id, title: tip(e) },
+    const el = h('div', { class: 'chip' + (total ? ' total' : '') + (e.past ? ' past' : '') + (S.sel === e.id ? ' sel' : ''), style: { '--ink': e.ink, '--fg': e.fg, '--bgc': e.bg }, 'data-id': e.id, title: tip(e) },
       e.isPage && e.icon && e.icon.length <= 2 ? h('span', {}, e.icon) : null, h('span', {}, total ? `Net ${e.detail}` : e.title + (e.detail && !e.isPage ? '  ' + e.detail.replace('+', '').replace('−', '−') : '')));
     attachDrag(el, e); return el;
   }
@@ -271,7 +277,7 @@
     const [a, b] = range(); const days = []; for (let d = new Date(a); d <= b; d = addDays(d, 1)) days.push(new Date(d));
     const cols = `56px repeat(${days.length}, minmax(0,1fr))`; const today = new Date();
     G.append(h('div', { class: 'dhead', style: { gridTemplateColumns: cols } }, h('div', { class: 'tz' }, 'GMT+5'),
-      days.map(d => h('div', { class: 'd' + (sameDay(d, today) ? ' today' : '') + (d.getDay() % 6 === 0 ? ' wkend' : '') }, DOW[(d.getDay() + 6) % 7], h('b', { onclick: () => { S.anchor = d; setMode('day'); } }, d.getDate())))));
+      days.map(d => h('div', { class: 'd' + (sameDay(d, today) ? ' today' : '') + (d.getDay() % 6 === 0 ? ' wkend' : '') }, h('span', { class: 'dw' }, DOW[(d.getDay() + 6) % 7]), h('b', { onclick: () => { S.anchor = d; setMode('day'); } }, d.getDate())))));
     G.append(h('div', { class: 'allday', style: { gridTemplateColumns: cols } }, h('div', { class: 'lab' }, 'all-day'),
       days.map(d => h('div', { class: 'col', 'data-date': ymd(d), ondblclick: (ev) => { if (ev.target === ev.currentTarget) newEvent(d, null, true); } }, dayEvents(d).filter(e => e.allDay).map(chip)))));
     const sc = h('div', { class: 'scroll' }); G.append(sc);
@@ -288,7 +294,7 @@
         const top = (vs.getHours() * 60 + vs.getMinutes()) / 60 * HOUR, px = Math.max(it.short ? 12 : 18, (it.b - it.a) / 60 * HOUR - 2);
         const g = place(it), narrow = it.count > 1 || it.depth;
         const el = h('div', { class: 'ev' + (e.planned ? ' plan' : '') + (e.past ? ' past' : '') + (narrow ? ' stack' : '') + (S.sel === e.id ? ' sel' : ''), 'data-id': e.id, title: tip(e),
-          style: { '--ink': e.ink, '--bgc': e.bg, top: top + 'px', height: px + 'px', left: `calc(${g.lp}% + ${g.lx + 2}px)`, width: `calc(${g.wp}% - ${-g.wx + (it.count > 1 ? 3 : 4)}px)`, zIndex: 2 + it.depth } },
+          style: { '--ink': e.ink, '--fg': e.fg, '--bgc': e.bg, top: top + 'px', height: px + 'px', left: `calc(${g.lp}% + ${g.lx + 2}px)`, width: `calc(${g.wp}% - ${-g.wx + (it.count > 1 ? 3 : 4)}px)`, zIndex: 2 + it.depth } },
           h('b', {}, (e.icon && e.icon.length <= 2 ? e.icon + ' ' : '') + e.title), px >= 30 ? h('small', {}, `${ampm(e.s)} – ${ampm(e.e)}`) : null,
           e.isMd && e.movable ? h('div', { class: 'rz rzt' }) : null, (e.isPage || (e.isMd && e.movable)) ? h('div', { class: 'rz' }) : null);
         if (e.cont) { el.classList.add('cont'); el.querySelector('.rzt') && el.querySelector('.rzt').remove(); el.addEventListener('click', () => select(e.id)); contResize(el, e, d0); }
@@ -437,7 +443,7 @@
     if (!e) {
       const t = new Date(), list = dayEvents(startOfDay(t));
       put(R, h('div', { class: 'dt-label' }, t.toLocaleDateString('en-GB', { weekday: 'long' })), h('div', { class: 'dt-title' }, t.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })),
-        list.length ? list.map(x => h('div', { class: 'chip', style: { '--ink': x.ink, '--bgc': x.bg, marginBottom: '4px' }, onclick: () => select(x.id) }, h('span', {}, x.title + (x.detail && !x.isPage ? '  ' + x.detail : '')))) : h('div', { class: 'short' }, 'Nothing on the calendar today.'),
+        list.length ? list.map(x => h('div', { class: 'chip', style: { '--ink': x.ink, '--fg': x.fg, '--bgc': x.bg, marginBottom: '4px' }, onclick: () => select(x.id) }, h('span', {}, x.title + (x.detail && !x.isPage ? '  ' + x.detail : '')))) : h('div', { class: 'short' }, 'Nothing on the calendar today.'),
         h('div', { class: 'dt-label', style: { marginTop: '22px' } }, 'SHORTCUTS'),
         h('div', { class: 'short' }, 'D or 1 · day   W or 0 · week   M · month', h('br'), '2 – 9 · number of days   T · today', h('br'), 'J / K or → / ← · next / previous', h('br'), 'N · new event   Ctrl+Z · undo a move', h('br'), '[ ] · side panels   Esc · close details', h('br'), 'Delete · delete the selected Tracker task'),
         h('div', { class: 'short', style: { marginTop: '12px' } }, 'Drag on empty time to make an event. Drag any event to another day or time to move it; pull an edge to change the time. Click a Tracker item to tick it done, change its board or delete it — right-click for a quick menu. Things that are over show lighter. Hover a block to see its full name.'));

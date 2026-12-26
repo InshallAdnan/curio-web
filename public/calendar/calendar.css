@@ -190,3 +190,38 @@ html.only.has-sel #right { display: block !important; position: fixed; left: 0; 
 .rawit:hover .fdel { visibility: visible; } .rawit .fdel { font-size: 13px; padding: 0 2px; }
 .ftabs { display: flex; gap: 4px; margin: 6px 0 4px; } .ftabs button { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 6px; font-size: 12.5px; font-weight: 650; color: var(--muted); cursor: pointer; }
 .ftabs button.on { border-color: var(--accent); color: var(--ink); } .ftabs span { margin-left: 6px; color: var(--faint); font-weight: 600; }
+
+/* ── 10.97: Google-Calendar look (asked 26 Dec 2026: "things don't stand out") — solid blocks, big day numbers, quiet grid ── */
+:root { --today:#1a73e8; --grid:#e8eaed; }
+:root[data-theme="dark"] { --today:#8ab4f8; --grid:#2d2e33; }
+.tcol { border-left:1px solid var(--grid); background-image:repeating-linear-gradient(to bottom, var(--grid) 0, var(--grid) 1px, transparent 1px, transparent 48px); }
+.tcol.wkend, .dhead .d.wkend, .cell.wkend { background-color:transparent; background:transparent; }
+.tcol.wkend { background-image:repeating-linear-gradient(to bottom, var(--grid) 0, var(--grid) 1px, transparent 1px, transparent 48px); }
+.dhead { border-bottom:1px solid var(--grid); }
+.dhead .d { display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 0 8px; }
+.dhead .d .dw { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+.dhead .d b { font-size:24px; font-weight:500; margin:0; min-width:44px; height:44px; border-radius:50%; padding:0; cursor:pointer; }
+.dhead .d b:hover { background:var(--hover); }
+.dhead .d.today .dw { color:var(--today); }
+.dhead .d.today b { background:var(--today); color:#fff; }
+.allday { border-bottom:1px solid var(--grid); }
+.allday .col { border-left:1px solid var(--grid); }
+.now { background:#ea4335; } .now::before { background:#ea4335; width:12px; height:12px; left:-6px; top:-5px; }
+.ev { background:var(--ink); color:var(--fg, #fff); border-left:0; border-radius:6px; padding:3px 7px; box-shadow:0 0 0 1px var(--bg); font-size:12px; line-height:1.3; }
+.ev b { font-weight:600; }
+.ev small { opacity:.92; display:block; font-weight:500; }
+.ev.plan { background:transparent; color:var(--ink); border:1.5px dashed var(--ink); }
+.chip { background:var(--ink); color:var(--fg, #fff); border-left:0; border-radius:5px; padding:2px 7px; font-weight:600; min-height:22px; }
+.chip.total { background:none; color:var(--muted); }
+.ev.past, .chip.past { opacity:.62; }
+.ev.sel, .chip.sel { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--ink), 0 8px 18px rgba(0,0,0,.18); opacity:1; }
+.ev:hover, .chip:hover { filter:brightness(1.06); }
+.mhead div { text-align:center; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.cell { border-right:1px solid var(--grid); border-bottom:1px solid var(--grid); padding:4px 5px 3px; gap:3px; }
+.cell .n { align-self:center; font-size:12px; font-weight:500; min-width:26px; height:26px; display:grid; place-items:center; border-radius:50%; padding:0 4px; }
+.cell .n:hover { background:var(--hover); }
+.cell.today .n { background:var(--today); color:#fff; font-weight:700; }
+.cell .more { font-weight:600; color:var(--text); padding:1px 7px; border-radius:5px; }
+.cell .more:hover { background:var(--hover); }
+.mini td.today b { background:var(--today); }
+.dhead .d.today { color:inherit; }
