@@ -477,6 +477,28 @@ def _V():
     return vault.cut()
 
 
+_WD = {'mon': 0, 'tue': 1, 'wed': 2, 'thu': 3, 'fri': 4, 'sat': 5, 'sun': 6}
+
+
+def _rule(v):
+    """10.96l: a repeat from the AI → Tracker's rule (with "keep": he asked for it). None = no repeat / stop it."""
+    if not v: return None
+    if isinstance(v, str):
+        t = v.lower().strip()
+        if t in ('daily', 'day', 'every day', 'har roz', 'roz'): return {'every': 'day', 'n': 1, 'keep': True}
+        if t in ('weekdays', 'mon-fri'): return {'every': 'week', 'n': 1, 'days': [0, 1, 2, 3, 4], 'keep': True}
+        if t in ('mon-sat', 'except sunday', 'sunday ke ilawa'): return {'every': 'week', 'n': 1, 'days': [0, 1, 2, 3, 4, 5], 'keep': True}
+        if t in ('weekly', 'every week'): return {'every': 'week', 'n': 1, 'keep': True}
+        if t in ('monthly', 'every month'): return {'every': 'month', 'n': 1, 'keep': True}
+        raise ValueError(f'repeat samajh nahi aaya: {v}')
+    ev = str(v.get('every') or 'day'); n = max(1, int(v.get('n') or 1))
+    if ev not in ('day', 'week', 'month'): raise ValueError(f'repeat samajh nahi aaya: {v}')
+    r = {'every': ev, 'n': n, 'keep': True}
+    if ev == 'week' and v.get('days'):
+        r['days'] = sorted({_WD.get(str(d).lower()[:3], d) if not isinstance(d, int) else d for d in v['days']} & set(range(7)))
+    return r
+
+
 def _apply(adds, st):
     """10.71/10.72: run the AI's @@ lines (Tracker, Finance, Docs). Deletes wait for "haan" / "save". → lines for the reply"""
     import tracker, fin, pages, vault
@@ -487,9 +509,13 @@ def _apply(adds, st):
             if k == 'task':
                 day = x.get('day') if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(x.get('day') or '')) else None
                 tm = x.get('time') if day and re.fullmatch(r'\d{2}:\d{2}', str(x.get('time') or '')) else None
-                tracker.call('task_save', {'task': {'title': str(x.get('title') or '').strip()[:200], 'day': day, 'time': tm,
-                                                    'minutes': int(x.get('minutes') or 30), 'remind': 10 if tm else -1}})
-                out.append('✅ Task: ' + str(x.get('title')) + (f' · {day}' if day else ' · raw (bina date)') + (f' {tm}' if tm else ''))
+                rule = _rule(x.get('repeat')) if x.get('repeat') else None
+                nid = tracker.call('task_save', {'task': {'title': str(x.get('title') or '').strip()[:200], 'day': day or (datetime.now(PK).strftime('%Y-%m-%d') if rule else None), 'time': tm,
+                                                    'minutes': int(x.get('minutes') or 30), 'remind': 10 if tm else -1, **({'repeat': rule} if rule else {})}})
+                if rule and nid:
+                    try: tracker.call('task_next', {'id': int(nid)})
+                    except Exception as e: print('task_next', str(e)[:120], flush=True)
+                out.append('✅ Task: ' + str(x.get('title')) + (f' · {day}' if day else ' · raw (bina date)') + (f' {tm}' if tm else '') + (f" · 🔁 {__import__('myday').repeat_text(rule)}" if rule else ''))
             elif k == 'task_edit':
                 tid = int(x['id']); old = tracker.call('task', {'id': tid})
                 if not old: raise ValueError('task nahi mila')
@@ -497,10 +523,16 @@ def _apply(adds, st):
                 for f in ('title', 'day', 'time', 'minutes'):
                     if f in x and f != 'id': t[f] = x[f]
                 if 'time' in t: t['remind'] = 10 if t['time'] else -1
+                if 'repeat' in x: t['repeat'] = _rule(x['repeat'])                 # 10.96l: repeat / stop repeating
                 if len(t) > 1: tracker.call('task_save', {'task': t})
                 if 'done' in x: tracker.call('task_done', {'id': tid, 'on': bool(x['done'])})
+                if t.get('repeat'):
+                    try: tracker.call('task_next', {'id': tid})                    # 10.96l: the next day's copy right away
+                    except Exception as e: print('task_next', str(e)[:120], flush=True)
                 new = tracker.call('task', {'id': tid})
-                out.append(f"✅ Task badla: {new['title']} · {new['day'] or 'bina date'} {new['time'] or ''}" + (' · done ✔' if new.get('done_at') else ''))
+                rp = new.get('repeat'); rp = json.loads(rp) if isinstance(rp, str) else rp
+                out.append(f"✅ Task badla: {new['title']} · {new['day'] or 'bina date'} {new['time'] or ''}" + (' · done ✔' if new.get('done_at') else '')
+                           + (f" · 🔁 {__import__('myday').repeat_text(rp)}" if rp else (' · repeat band' if 'repeat' in x else '')))
             elif k == 'check':
                 hid = int(x['id']); day = str(x.get('day') or '')[:10]; state = {'clear': None, 'undo': None}.get(x.get('state'), x.get('state') or 'done')
                 if state not in ('done', 'skip', None): raise ValueError('state done/skip/clear')

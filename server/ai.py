@@ -583,6 +583,7 @@ def _save_chat(cid, title, created, msgs):
 TRACKER_WRITE = """ACTING IN CURIO. You CAN add, change and delete things in Curio. To do it, put one line per action at the very end of your answer, exactly in this form (JSON on one line):
 @@TASK {"title": "Client call", "day": "2026-01-31", "time": "17:00", "minutes": 30}        ← new task (day/time may be null = raw task)
 @@TASK_EDIT {"id": 12, "title": "...", "day": "YYYY-MM-DD", "time": "HH:MM", "done": true}  ← change a task: give only what changes
+   Repeat (both TASK and TASK_EDIT): "repeat": {"every": "day"} | {"every": "week", "days": [0,1,2,3,4,5]} (0 = Mon … 6 = Sun; this one = every day except Sunday) | {"every": "month"}; "repeat": null stops it. Repeating IS possible — use it when they ask for daily / weekly / "Sunday ke ilawa roz".
 @@TASK_DELETE {"id": 12}
 @@CHECK {"id": 5, "day": "YYYY-MM-DD", "state": "done"}        ← check-in / habit: state done | skip | clear
 @@NOTE {"title": "Logo idea", "content": "..."}               ← Tracker note

@@ -128,6 +128,18 @@ Tested
 
 Not tested
 - On the real WhatsApp (the PC is off, so no live test was sent). The first reminder or check-in that comes will show it. Buttons only work inside WhatsApp's free 24-hour window (after your last message) — same as all Curio messages now."""),
+    ('10.96l', 'Tracker calendar details no longer cover the calendar; tasks can repeat (e.g. every day except Sunday) from WhatsApp', 'Done', """Asked on 26 Dec 2026 (10:11): in Tracker › Tasks the side panel of a task sat on top of the calendar and would not close; on WhatsApp the AI said a task can't repeat daily except Sunday (for the Office task).
+
+Done
+- Tracker › Tasks (calendar): the task details now open BESIDE the calendar (the calendar gets narrower), not on top of it. A ✕ is always there; a click anywhere outside the details, or Esc, closes them. On the phone it stays a sheet from the bottom.
+- Repeating tasks: since 10.40 repeats were off for all tasks. Now a task repeats when you ask for it (WhatsApp / Ask AI): "har roz", "Sunday ke ilawa roz", weekdays, weekly, monthly — and "repeat band karo" stops it. Old tasks that had a repeat rule stay off, as before.
+- The next day's copy is made right away (e.g. Saturday's Office → Monday's Office; Sunday is skipped).
+
+Tested
+- On a copy: a task made with "every day except Sunday" on Sat 26 Dec → next copy on Mon 28 Dec; stopping the repeat works; the calendar file loads.
+
+Not tested
+- In the browser (the calendar panel) and on the real WhatsApp."""),
 ]
 
 

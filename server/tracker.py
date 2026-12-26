@@ -339,6 +339,7 @@ OPS = {
     'timeline': lambda c, a: M.timeline(c, _d(a.get('day'))),
     'task_done': lambda c, a: M.complete(c, int(a['id']), bool(a.get('on', True))),
     'task_delete': task_delete, 'task_info': task_info,
+    'task_next': lambda c, a: M.ensure_next(c, int(a['id'])),          # 10.96l: a repeating task's next copy now
     'areas': areas_view, 'area_save': area_save, 'area_delete': area_delete,
     'ai_day': ai_day, 'ai_ask': ai_ask, 'ai_clear': ai_clear,
     'task': lambda c, a: M.task(c, int(a['id'])),

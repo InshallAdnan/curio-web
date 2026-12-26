@@ -265,6 +265,15 @@ def save_task(c, t):
     c.commit(); return tid
 
 
+def rep_on(c, t):
+    """10.96l: does this task repeat? Repeats are off for all (10.40), except a task he asked to repeat himself ("keep" in its rule)"""
+    r = (t or {}).get('repeat') if isinstance(t, dict) else None
+    if isinstance(r, str):
+        try: r = json.loads(r)
+        except ValueError: r = None
+    return bool(r) and (setting(c, 'task_repeat') == '1' or bool(r.get('keep')))
+
+
 def next_day(rule, d):
     """the next date of a repeating task after d"""
     if not rule: return None
@@ -290,6 +299,7 @@ def repeat_text(rule):
     if ev == 'week':
         days = rule.get('days') or []
         if sorted(days) == [0, 1, 2, 3, 4]: return 'Weekdays'
+        if sorted(days) == [0, 1, 2, 3, 4, 5] and n == 1: return 'Every day except Sunday'
         return ('Every week' if n == 1 else f'Every {n} weeks') + (' · ' + ' '.join(WEEKDAYS[x] for x in sorted(days)) if days else '')
     if ev == 'month': return 'Every month' if n == 1 else f'Every {n} months'
     return ''
@@ -308,14 +318,14 @@ def roll_repeats(c, t0=None):
     """a repeating task that was not ticked on its day: when the date changes, that day is closed by itself — counted as done
     (setting repeat_past = 'done', the default) or as missed ('missed') — and the copy for today (or the next day it is due) appears.
     Closed days stay in the task's history; un-ticking an auto-done day turns it into 'missed'."""
-    if setting(c, 'task_repeat') != '1': return 0                     # 10.40: repeating tasks are off — you make each task yourself
+    # 10.40: repeating tasks are off — you make each task yourself; 10.96l: except the ones he asked to repeat (rep_on)
     t0 = t0 or today(); n = 0
     mode = setting(c, 'repeat_past') or 'done'
     rows = c.execute("SELECT id FROM tasks WHERE repeat IS NOT NULL AND done_at IS NULL AND next_id IS NULL AND day IS NOT NULL AND day < ? "
                      "AND COALESCE(status,'') NOT IN ('cancelled', 'missed')", (iso(t0),)).fetchall()
     for (tid,) in rows:
         t = task(c, tid)
-        if not t or not t['repeat']: continue
+        if not t or not t['repeat'] or not rep_on(c, t): continue
         sid = t.get('series') or tid
         if mode == 'missed': c.execute("UPDATE tasks SET status='missed', auto=1, series=? WHERE id=?", (sid, tid))
         else: c.execute('UPDATE tasks SET done_at=?, auto=1, series=? WHERE id=?', (t['day'] + 'T' + (t['time'] or '23:59') + ':00', sid, tid))
@@ -336,7 +346,7 @@ def complete(c, tid, on=True):
         c.execute('UPDATE tasks SET done_at=? WHERE id=?', (done_stamp(t), tid))
         sid = t.get('series') or tid
         if t['repeat'] and not t.get('series'): c.execute('UPDATE tasks SET series=? WHERE id=?', (sid, tid))
-        if t['repeat'] and not t['next_id'] and setting(c, 'task_repeat') == '1':
+        if t['repeat'] and not t['next_id'] and rep_on(c, t):
             base = date.fromisoformat(t['day']) if t['day'] else today()
             nd = _next_from(t['repeat'], base, today() + timedelta(days=1)) if base < today() else next_day(t['repeat'], base)
             if nd and (not t.get('repeat_end') or iso(nd) <= t['repeat_end']):
@@ -372,7 +382,7 @@ def done_stamp(t, at=None):
 def ensure_next(c, tid):
     """a repeating task: make sure the next copy exists (so deleting this day's copy does not stop the repeat)"""
     t = task(c, tid)
-    if not t or not t['repeat'] or t['next_id'] or setting(c, 'task_repeat') != '1': return None
+    if not t or not t['repeat'] or t['next_id'] or not rep_on(c, t): return None
     base = date.fromisoformat(t['day']) if t['day'] else today(); sid = t.get('series') or tid
     nd = _next_from(t['repeat'], base, today() + timedelta(days=1)) if base < today() else next_day(t['repeat'], base)
     if not nd or (t.get('repeat_end') and iso(nd) > t['repeat_end']): return None
@@ -958,7 +968,7 @@ def calendar_events(start, end, con=None):
             if not keep_missed and not t['done_at'] and ((e or s + timedelta(days=1)) <= now()): continue   # 10.89: a passed plan not done → off
             out.append(dict(id=f"myday:{t['id']}", source='myday', mgroup=f"area:{t['area_id'] or 0}", record_id=t['id'], date=d, start=s, end=e, all_day=allday,
                             title=('✓ ' if t['done_at'] else '') + t['title'], color=col + '33', ink=col, readonly=False, mkind='task', mid=t['id'],
-                            calendar='Tracker · ' + (a.get('name') or 'Tasks'), detail=repeat_text(t['repeat']) if setting(c, 'task_repeat') == '1' else ''))
+                            calendar='Tracker · ' + (a.get('name') or 'Tasks'), detail=repeat_text(t['repeat']) if rep_on(c, t) else ''))
         out += habit_events(c, start, end, ar)
         return out
     finally:
@@ -2236,7 +2246,7 @@ def task_events(c, start, end, area=None):
         else: s, e, allday = datetime(d.year, d.month, d.day), None, True
         out.append(dict(id=f"myday:{t['id']}", source='myday', record_id=t['id'], date=d, start=s, end=e, all_day=allday, mkind='task', mid=t['id'],
                         title=('✓ ' if t['done_at'] else '') + t['title'], color=col + '33', ink=col, readonly=False, calendar=a.get('name') or 'Tasks',
-                        detail=repeat_text(t['repeat']) if setting(c, 'task_repeat') == '1' else ''))
+                        detail=repeat_text(t['repeat']) if rep_on(c, t) else ''))
     return out
 
 

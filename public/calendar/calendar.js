@@ -19,7 +19,11 @@
   };
   const SVG = { left: 'M15 18l-6-6 6-6', right: 'M9 18l6-6-6-6', panelL: 'M4 5h16v14H4zM9 5v14', panelR: 'M4 5h16v14H4zM15 5v14', down: 'M7 10l5 5 5-5', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4' };
   const ic = (n) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'i'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', SVG[n]); s.append(p); return s; };
-  const put = (el, ...k) => el.replaceChildren(...k.flat(9).filter(x => x != null && x !== false));
+  const put = (el, ...k) => {
+    el.replaceChildren(...k.flat(9).filter(x => x != null && x !== false));
+    if (ONLY && el.id === 'right' && S.sel)                         // 10.96l: the ✕ is always there (it was lost when the details reloaded)
+      el.prepend(h('button', { class: 'ib dt-x', title: 'Close  (Esc)', onclick: () => select(null) }, '✕'));
+  };
   const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2400); };
   const dark = () => document.documentElement.dataset.theme === 'dark';
 
@@ -419,7 +423,10 @@
   }
 
   // ── details (right) ──
-  function select(id) { S.sel = id; document.documentElement.classList.toggle('has-sel', !!id && !!ONLY); $$('.sel').forEach(x => x.classList.remove('sel')); $$(`[data-id="${CSS.escape(id)}"]`).forEach(x => x.classList.add('sel')); Promise.resolve(renderRight()).then(() => { if (ONLY && id) $('#right').prepend(h('button', { class: 'ib', style: { float: 'right' }, title: 'Close', onclick: () => select(null) }, '✕')); }); }
+  function select(id) { S.sel = id; document.documentElement.classList.toggle('has-sel', !!id && !!ONLY); $$('.sel').forEach(x => x.classList.remove('sel')); if (id) $$(`[data-id="${CSS.escape(id)}"]`).forEach(x => x.classList.add('sel')); renderRight(); }
+  if (ONLY) document.addEventListener('mousedown', (k) => {        // 10.96l: a click anywhere outside the details (and not on a task) closes them
+    if (S.sel && !k.target.closest('#right, .ev, .chip, .dlg, .menu, .cm-pop, .scrim, .rawghost, .left')) select(null);
+  }, true);
   async function renderRight() {
     const R = $('#right'); R.classList.toggle('hide', !S.right);
     const e = EV.find(x => x.id === S.sel);
