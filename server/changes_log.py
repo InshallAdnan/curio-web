@@ -155,6 +155,19 @@ Tested
 
 Not tested
 - On the real WhatsApp."""),
+    ('10.97', 'Calendar in a Google-Calendar look', 'Done', """Asked on 26 Dec 2026 (19:38): the web and desktop calendars don't make things stand out; make them look like the two Google-Calendar-style calendars he sent (google-calendar-clone-vanilla, kalendar).
+
+Done (Curio Web — Calendar page and Tracker › Tasks calendar)
+- Events are solid colour blocks with white (or dark, on light colours) bold words — not pale tints.
+- Week / day header: small weekday on top, big day number below; today is a blue circle. Month: day numbers centred, today in a blue circle, "+N more" clearer.
+- Quieter grid lines, no weekend shading, red now-line. Things that are over are lighter; a selected block gets a clear ring.
+- Nothing moved or changed in the data; only the look.
+
+Not done
+- The desktop calendar (needs a desktop update).
+
+Tested
+- Curio Web in Chrome: month and week views."""),
 ]
 
 
