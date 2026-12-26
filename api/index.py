@@ -177,6 +177,10 @@ def _app(env, start):
                     import changes_log; w = changes_log.write_once()
                     if w: print('curio changes written', json.dumps(w)[:300], flush=True)
                 except Exception as e: print('curio changes', e, flush=True)
+                try:                                                  # 10.96m: open bank questions asked again once, with tap buttons
+                    import bank as _bank
+                    if _bank.resend_once(): print('bank re-ask', json.dumps(_bank.flush()), flush=True)
+                except Exception as e: print('bank re-ask', e, flush=True)
                 out['coach'] = coach.tick()
                 if out['coach'].get('sent') or out['coach'].get('error'): print('coach', json.dumps(out['coach'])[:300], flush=True)
             except Exception as e: out['coach'] = {'error': str(e)[:200]}

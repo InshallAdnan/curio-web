@@ -140,6 +140,21 @@ Tested
 
 Not tested
 - In the browser (the calendar panel) and on the real WhatsApp."""),
+    ('10.96m', 'WhatsApp bank questions with tap buttons; a skipped task moves to tomorrow; tasks without a board shown as "No board"', 'Done', """Asked on 26 Dec 2026 (19:25): the done/skip buttons work well; bank email questions should have buttons too (the "Jawab: sab theek · #12 haan · …" line made no sense); "Aaj nahi" on a one-off task (Learn about wudu and ghusl) only said "khali chhor diya" — it should move it to tomorrow ("kal lazmi karna hai") or offer another time today; Responsibilities looked like two boards (grey and yellow).
+
+Done
+- Bank emails on WhatsApp: one message per payment. When Curio has a guess: "✅ Haan, sahi" / "✏️ Kuch aur" / "🚫 Mera nahi". When it has none: a "Chuno" list with your most used expense categories (or Income), "Kuch aur / transfer / udhaar" and "Mera nahi". "Kuch aur" asks you to just write what it was. The old "Jawab: …" line is gone. Questions already asked are asked once more with the buttons.
+- "Aaj nahi" on a one-off task now moves it to tomorrow (same time) and says so — "kal lazmi". If you then write a time ("9 baje", "9:30"), it goes back to today at that time with a reminder. Check-ins, habits and repeating tasks are skipped for the day as before.
+- Boards: tasks made on WhatsApp had NO board; the calendar showed them grey and the details said "Responsibilities" (only because it was the first in the list). Now: the details say "— No board —", the Calendar has a "No board" switch to hide them, and the WhatsApp AI puts every new task on a fitting board (it can also move a task to a board).
+
+Not done
+- Facebook reels / an Instagram collection online with their videos — needs a desktop update (see chat).
+
+Tested
+- On a copy: both bank messages (guess → 3 buttons, no guess → list) are built right; a tap books it; "Aaj nahi" moved a task to tomorrow and "9 baje" put it at 9 PM today.
+
+Not tested
+- On the real WhatsApp."""),
 ]
 
 

@@ -10,7 +10,7 @@ Finance cards come back as a numbered list — reply "save" (or "save 1 3") / "c
 unless "Save right away" is on in Settings › AI models (then it says what it saved).
 Voice notes: not understood yet — use the keyboard's mic (voice typing) in WhatsApp, it sends text.
 API: https://api.whatsapp.com/agent/v1 — GET /updates (long poll ≤ 25 s, 15 a minute), POST /messages (12 a minute)."""
-import json, re, time, urllib.error, urllib.parse, urllib.request
+import json, random, re, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 import ai
@@ -167,6 +167,19 @@ def _reminder_answer(st, text, ctx_id):
     r['answered'] = True; st['last_event'] = 'chat'
     for x in st.get('reminders', []):
         if x.get('id') == r['id'] and x.get('day') == r['day']: x['answered'] = True
+    if no and r['kind'] == 'task':                                   # 10.96m: a one-off task is not "left empty" — it moves to tomorrow
+        try:
+            t = tracker.call('task', {'id': int(r['id'])}) or {}
+            if not t.get('repeat') and not t.get('done_at'):
+                nd = (datetime.now(PK) + timedelta(days=1)).strftime('%Y-%m-%d')
+                tracker.call('task_save', {'task': {'id': int(r['id']), 'day': nd}})
+                st['moved_task'] = {'id': int(r['id']), 'title': r['title'], 'ts': time.time()}
+                when = datetime.strptime(nd, '%Y-%m-%d').strftime('%a %-d %b') + (f" · {datetime.strptime(t['time'], '%H:%M').strftime('%-I:%M %p')}" if t.get('time') else '')
+                return random.choice([
+                    f"Theek hai — *{r['title']}* kal ({when}) pe move kar diya. Kal ye *lazmi* karna hai 💪\nYa aaj hi thori der baad? Time likh do (jaise \"9 baje\"), main wahan rakh dunga.",
+                    f"Koi baat nahi, *{r['title']}* kal ({when}) pe chala gaya — kal isay chhorna nahi 🙂\nAaj hi karna ho to bas time likh do, jaise \"10 baje\".",
+                    f"Done, *{r['title']}* → kal ({when}). Ye task hai, habit nahi — kal pakka. Ya aaj ka koi aur time? Likh do (\"9:30\")."])
+        except Exception as e: print('task move', str(e)[:160], flush=True)
     if no: return f"Theek hai — *{r['title']}* aaj khali chhor diya."
     try:
         if r['kind'] == 'habit': tracker.call('habit_log', {'id': int(r['id']), 'day': r['day'], 'state': 'done'})
@@ -246,6 +259,22 @@ def handle(key, st, m, c=None):
     t = m.get('type')
     if t == 'text': text = ((m.get('text') or {}).get('body') or '').strip()
     btn = str(m.get('btn') or '')
+    mv = st.get('moved_task')
+    if mv and text and time.time() - mv.get('ts', 0) < 3 * 3600:      # 10.96m: "9 baje" right after a task was moved → today at that time
+        tm = re.fullmatch(r'\s*(?:aaj\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(baje|bje|am|pm)?\s*(?:pe|par|ko|kar lunga|karunga)?\s*[.!]*\s*', text, re.I)
+        if tm:
+            hh, mm, ap = int(tm.group(1)), int(tm.group(2) or 0), (tm.group(3) or '').lower()
+            if ap == 'pm' and hh < 12: hh += 12
+            elif ap != 'am' and hh < 12 and hh + 12 > now.hour and hh <= now.hour: hh += 12
+            if 0 <= hh < 24 and 0 <= mm < 60:
+                import tracker
+                tracker.call('task_save', {'task': {'id': mv['id'], 'day': now.strftime('%Y-%m-%d'), 'time': f'{hh:02d}:{mm:02d}', 'remind': 10}})
+                st.pop('moved_task', None)
+                return f"✅ *{mv['title']}* aaj {datetime(2000, 1, 1, hh, mm):%-I:%M %p} pe rakh diya — 10 minute pehle yaad dilaunga."
+    if btn.startswith('bank:'):                                       # 10.96m: a tap under a bank email question
+        import bank
+        try: return bank.tap(btn)
+        except ValueError as e: return f'⚠ {e}'
     if btn == 'rem:done': text = 'done'                                # 10.96k: the Done / Not today buttons under a reminder
     elif btn == 'rem:skip': text = 'skip'
     elif t in ('audio', 'voice'):
@@ -357,8 +386,10 @@ def _write_ctx(st=None):
             f"{h['id']}: {h['name']}{' ' + h['time'] if h.get('time') else ''} — {logs.get((h['id'], M.iso(y))) or '-'} / {logs.get((h['id'], M.iso(t))) or '-'}" for h in hs[:60]))
         lo, hi = M.iso(t - timedelta(days=7)), M.iso(t + timedelta(days=14))
         ts = [x for x in M.tasks(c) if (not x['day'] and not x['done_at']) or (x['day'] and lo <= x['day'] <= hi)]
-        o.append('Tasks (#id day time title [state]): ' + '; '.join(
-            f"#{x['id']} {x['day'] or 'no-date'} {x['time'] or ''} {x['title']} [{'done' if x['done_at'] else 'open'}]" for x in ts[:80]))
+        an = {a['id']: a['name'] for a in M.areas(c)}
+        o.append('Task boards: ' + ', '.join(an.values()))
+        o.append('Tasks (#id day time title [state] board): ' + '; '.join(
+            f"#{x['id']} {x['day'] or 'no-date'} {x['time'] or ''} {x['title']} [{'done' if x['done_at'] else 'open'}] {an.get(x.get('area_id'), 'no board')}" for x in ts[:80]))
         qs = M.habits(c, 'quit')
         if qs: o.append('Quit / NoFap (id: name — days clean): ' + '; '.join(f"{q['id']}: {q['name']} — {M.quit_stats(c, q)['days']} days" for q in qs))
         sl = M.sleep_nights(c, t - timedelta(days=8), t)
@@ -477,6 +508,16 @@ def _V():
     return vault.cut()
 
 
+def _board(name):
+    """10.96m: a board name from the AI → its id (None when there is no such board)"""
+    if not name: return None
+    import tracker
+    n = str(name).strip().lower()
+    bs = tracker.call('areas', {})
+    m = [b for b in bs if b['name'].lower() == n] or [b for b in bs if n in b['name'].lower() or b['name'].lower() in n]
+    return m[0]['id'] if m else None
+
+
 _WD = {'mon': 0, 'tue': 1, 'wed': 2, 'thu': 3, 'fri': 4, 'sat': 5, 'sun': 6}
 
 
@@ -510,7 +551,8 @@ def _apply(adds, st):
                 day = x.get('day') if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(x.get('day') or '')) else None
                 tm = x.get('time') if day and re.fullmatch(r'\d{2}:\d{2}', str(x.get('time') or '')) else None
                 rule = _rule(x.get('repeat')) if x.get('repeat') else None
-                nid = tracker.call('task_save', {'task': {'title': str(x.get('title') or '').strip()[:200], 'day': day or (datetime.now(PK).strftime('%Y-%m-%d') if rule else None), 'time': tm,
+                aid = _board(x.get('board'))
+                nid = tracker.call('task_save', {'task': {**({'area_id': aid} if aid else {}), 'title': str(x.get('title') or '').strip()[:200], 'day': day or (datetime.now(PK).strftime('%Y-%m-%d') if rule else None), 'time': tm,
                                                     'minutes': int(x.get('minutes') or 30), 'remind': 10 if tm else -1, **({'repeat': rule} if rule else {})}})
                 if rule and nid:
                     try: tracker.call('task_next', {'id': int(nid)})
@@ -524,6 +566,7 @@ def _apply(adds, st):
                     if f in x and f != 'id': t[f] = x[f]
                 if 'time' in t: t['remind'] = 10 if t['time'] else -1
                 if 'repeat' in x: t['repeat'] = _rule(x['repeat'])                 # 10.96l: repeat / stop repeating
+                if x.get('board'): t['area_id'] = _board(x['board']) or t.get('area_id')   # 10.96m: move it to a board
                 if len(t) > 1: tracker.call('task_save', {'task': t})
                 if 'done' in x: tracker.call('task_done', {'id': tid, 'on': bool(x['done'])})
                 if t.get('repeat'):
@@ -801,6 +844,18 @@ def cloud_interactive(c, to, body, buttons=None, link=None, image_id=None, st=No
     if st is not None:
         for mid in ids: st.setdefault('sent_ids', {})[mid] = body[:300]
         if len(st.get('sent_ids', {})) > 40: st['sent_ids'] = dict(list(st['sent_ids'].items())[-40:])
+    return ids
+
+
+def cloud_list(c, to, body, button, rows, st=None):
+    """10.96m: a WhatsApp list (one button that opens up to 10 choices). rows = [(id, title ≤ 24)]"""
+    body = (body or '').strip()[:1024] or '…'
+    it = {'type': 'list', 'body': {'text': body}, 'action': {'button': str(button)[:20],
+          'sections': [{'title': 'Choose', 'rows': [{'id': str(i)[:200], 'title': str(t)[:24]} for i, t in rows[:10]]}]}}
+    r = _g('POST', f"/{c['phone_id']}/messages", c['token'], {'messaging_product': 'whatsapp', 'recipient_type': 'individual', 'to': to, 'type': 'interactive', 'interactive': it})
+    ids = [mm.get('id') for mm in (r or {}).get('messages') or []]
+    if st is not None:
+        for mid in ids: st.setdefault('sent_ids', {})[mid] = body[:300]
     return ids
 
 

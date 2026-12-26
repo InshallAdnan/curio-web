@@ -473,6 +473,16 @@ def guess_text(r, names=None):
     return 'what was it?'
 
 
+def resend_once():
+    """10.96m: questions asked before the buttons came → asked again once, now with buttons"""
+    import ai
+    if ai.kv_get('bank_btn_resend'): return 0
+    ai.kv_set('bank_btn_resend', 1)
+    rows = _rows("status='pending' AND asked=1")
+    for r in rows: r['asked'] = 0; _save_row(r)
+    return len(rows)
+
+
 def flush():
     """new questions → one WhatsApp message (only inside WhatsApp's free 24-hour window; otherwise they wait on Home)"""
     import wa
@@ -485,22 +495,55 @@ def flush():
     if not c.get('ask', True): return {'bank': f'{len(rows)} waiting on Home (WhatsApp asking is off)'}
     cl = wa._cloud(); st = wa._st()
     if not cl or not st.get('owner') or time.time() - (st.get('last_in_ts') or 0) > 23.5 * 3600: return {'bank': f'{len(rows)} waiting for WhatsApp'}
-    names = _acc_names(); lines = []
-    for r in rows[:12]:
+    names = _acc_names(); sent = 0; cats = _top_cats()
+    for r in rows[:12]:                                             # 10.96m: one message per payment, with tap buttons — no "Jawab: …" list
         acc = BANK_LABEL.get(r['bank'], r['bank']); sign = '−' if r['dir'] == 'out' else '+'
-        day = (r['at'] or '')[5:10].replace('-', '/')
-        if r['status'] == 'linked':
-            lines.append(f"☑ {acc} {sign}{_m(r['amount'])} · {pretty(r['party']) or ''} — aap pehle hi likh chuke ho, kuch nahi kiya")
-        else:
-            lines.append(f"*#{r['num']}* {acc} {sign}{_m(r['amount'])} · {pretty(r['party']) or '—'} ({day})\n     → {guess_text(r, names).rstrip('?')}?")
-    msg = ('🏦 Bank emails — *kuch record nahi hua*, pehle aap batayen:\n' + '\n'.join(lines) +
-           '\n\nJawab: "sab theek" · "#12 haan" · "#12 Food, lunch" · "#12 transfer NayaPay" · "#12 ignore" · "#12 reversal"')
-    try: wa.cloud_send(cl, st['owner'], msg, st)
-    except Exception as e: return {'bank': f'send failed: {str(e)[:120]}'}
+        try: day = datetime.strptime((r['at'] or '')[:10], '%Y-%m-%d').strftime('%-d %b')
+        except ValueError: day = ''
+        head = f"🏦 {acc} {sign}{_m(r['amount'])} · {pretty(r['party']) or '—'} ({day})  *#{r['num']}*"
+        try:
+            if r['status'] == 'linked':
+                wa.cloud_send(cl, st['owner'], head + '\n☑ Ye aap pehle hi likh chuke ho — kuch nahi kiya.', st)
+            elif (_sg(r).get('as') or _sg(r).get('category')):
+                g = guess_text(r, names)
+                wa.cloud_interactive(cl, st['owner'], head + f'\nCurio ka andaza: *{g}*\nSahi hai?', st=st,
+                                     buttons=[(f"bank:{r['num']}:ok", '✅ Haan, sahi'), (f"bank:{r['num']}:other", '✏️ Kuch aur'), (f"bank:{r['num']}:ignore", '🚫 Mera nahi')])
+            else:
+                rows_ = ([(f"bank:{r['num']}:cat:{c_}", c_[:24]) for c_ in cats[:6]] if r['dir'] == 'out' else [(f"bank:{r['num']}:income", 'Income')]) + \
+                        [(f"bank:{r['num']}:other", 'Kuch aur / transfer / udhaar'), (f"bank:{r['num']}:ignore", 'Mera nahi — chhor do')]
+                wa.cloud_list(cl, st['owner'], head + ('\nYe kis cheez ka kharcha tha?' if r['dir'] == 'out' else '\nYe paise kis cheez ke aaye?'), 'Chuno', rows_, st=st)
+        except Exception as e:
+            print('bank ask', str(e)[:160], flush=True)
+            if not sent: return {'bank': f'send failed: {str(e)[:120]}'}
+            break
+        r['asked'] = 1; _save_row(r); sent += 1
     st['last_event'] = 'bank'; wa._save(st)
-    for r in rows[:12]:
-        r['asked'] = 1; _save_row(r)
-    return {'bank': len(rows[:12])}
+    return {'bank': sent}
+
+
+def _top_cats():
+    """the expense categories he uses most (for the tap list)"""
+    import fin
+    try:
+        out = fin.run(lambda con: [x[0] for x in con.execute(
+            "SELECT c.name FROM transactions t JOIN categories c ON c.id=t.category_id WHERE t.kind='expense' AND t.date >= date('now','-120 day') "
+            "GROUP BY c.name ORDER BY COUNT(*) DESC LIMIT 6").fetchall()])
+    except Exception as e: print('top cats', e, flush=True); out = []
+    for d in ('Food', 'Transport', 'Shopping', 'Bills'):
+        if len(out) >= 6: break
+        if d.lower() not in [o.lower() for o in out]: out.append(d)
+    return out
+
+
+def tap(btn):
+    """10.96m: a tap under a bank question → booked, or a short question back"""
+    _, n, how, *rest = btn.split(':', 3)
+    if how == 'other':
+        return (f"Theek hai — #{n} kya tha? Bas likh do, jaise:\n• \"Food, lunch\"\n• \"transfer NayaPay\" (apne doosre account mein)\n"
+                f"• \"Ali ko udhaar diya\"\n• \"refund\" (paise wapas aaye)")
+    if how == 'cat': return answer({'n': n, 'as': 'expense', 'category': rest[0] if rest else 'Other'})
+    if how == 'income': return answer({'n': n, 'as': 'income', 'category': 'Other income'})
+    return answer({'n': n, 'as': how})
 
 
 # ───────────────────────── after he answers ─────────────────────────

@@ -229,10 +229,10 @@
       h('span', { class: 'box' }), h('span', { class: 'nm' }, (c.icon && c.icon.length <= 2 ? c.icon + '  ' : '') + c.title),
       h('button', { class: 'dots', title: 'Options', onclick: (e) => pageMenu(e.currentTarget, c) }, '⋯')));
     const off = store('trk_off') || {};
-    const trkRows = (D.tracker || []).map(t => { const col = String(t.key).startsWith('area:') ? t.color : (CC['md:' + t.key] || t.color);
+    const trkRows = (D.tracker || []).map(t => { const col = (String(t.key).startsWith('area:') && t.key !== 'area:0') ? t.color : (CC['md:' + t.key] || t.color);
       return h('div', { class: 'src' + (off[t.key] ? '' : ' on'), style: { '--c': col }, title: 'Click to show / hide · ⋯ = colour',
         onclick: (e) => { if (e.target.closest('.dots')) return; const o = store('trk_off') || {}; o[t.key] = !o[t.key]; store('trk_off', o); load(); } }, h('span', { class: 'box' }), h('span', { class: 'nm' }, t.name),
-        h('button', { class: 'dots', title: 'Colour', onclick: (e) => colourMenu(e.currentTarget, String(t.key).startsWith('area:') ? t.key : 'md:' + t.key, col, t.name) }, '⋯')); });
+        h('button', { class: 'dots', title: 'Colour', onclick: (e) => colourMenu(e.currentTarget, (String(t.key).startsWith('area:') && t.key !== 'area:0') ? t.key : 'md:' + t.key, col, t.name) }, '⋯')); });
     put(L, mini, h('div', { class: 'sec' }, h('span', {}, 'Finance')), srcRows,
       h('div', { class: 'sec' }, h('span', {}, 'Docs databases'), h('button', { title: 'Add a Docs database as a calendar', onclick: openPicker }, '+')),
       pageRows.length ? pageRows : h('div', { class: 'hint' }, 'No Docs database here yet.\nClick + to pick one from Docs, or paste\nits link (view menu › Copy link to view).'),
@@ -493,7 +493,8 @@
       put(R, head, h('div', { class: 'short' }, '…'));
       const t = await trk('task_info', { id: e.mid }).catch(x => { toast(x.message); return null; }); if (!t || S.sel !== e.id) return;
       const board = h('select', { class: 'dt-sel', onchange: async () => { await trk('task_save', { task: { id: t.id, area_id: +board.value } }).catch(x => toast(x.message)); load(); } },
-        t.areas.map(a => h('option', { value: a.id, selected: a.id === t.area_id ? true : null }, a.name)));
+        [t.area_id ? null : h('option', { value: '', selected: true, disabled: true }, '— No board —'),   // 10.96m: not shown as "Responsibilities" when it has none
+         ...t.areas.map(a => h('option', { value: a.id, selected: a.id === t.area_id ? true : null }, a.name))]);
       put(R, head, h('label', { class: 'dt-done' }, h('input', { type: 'checkbox', checked: t.done, onchange: (k) => doneTask(t.id, k.target.checked) }), h('span', { class: t.done ? 'x' : '' }, t.title)),
         row('Status', t.done ? `Done ✓  ${ampm(parse(t.done_at))}` + (t.done_at.slice(0, 10) !== t.day ? ' · ' + parse(t.done_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '') : ({ todo: 'To do', doing: 'Doing', idea: 'Idea', missed: 'Missed' }[t.status] || 'To do')),
         row('Board', board), row('When', when), t.repeat ? row('Repeats', t.repeat) : null, t.note ? row('Note', t.note) : null,

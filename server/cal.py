@@ -79,6 +79,7 @@ def view(a):
         tev = tracker.call('calendar', {'start': start.isoformat(), 'end': end.isoformat()})
         trk = [dict(key=f"area:{b['id']}", name=b['name'], color=b['color']) for b in tracker.call('areas', {})] + \
               [dict(key='checkins', name='Check-ins', color='#0e8fa3'), dict(key='habits', name='Habits', color='#1f9d6b'), dict(key='sleep', name='Sleep', color='#6d5bd0')]
+        if any(e.get('mgroup') == 'area:0' for e in tev): trk.insert(len(trk) - 3, dict(key='area:0', name='No board', color='#9aa0a6'))   # 10.96m: tasks without a board can be hidden too
         missed = bool(tracker.call('cal_missed_get', {}))
     except Exception: tev, trk, missed = [], [], False
     return dict(events=fev + pev + tev, calendars=cals, sources=cfg['sources'], labels=SOURCE_LABELS, base=base, inks=cs.PAGE_INKS, colors=cs.PAGE_COLORS, tracker=trk,
