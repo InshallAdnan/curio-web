@@ -424,9 +424,13 @@
 
   // ── details (right) ──
   function select(id) { S.sel = id; document.documentElement.classList.toggle('has-sel', !!id && !!ONLY); $$('.sel').forEach(x => x.classList.remove('sel')); if (id) $$(`[data-id="${CSS.escape(id)}"]`).forEach(x => x.classList.add('sel')); renderRight(); }
-  if (ONLY) document.addEventListener('mousedown', (k) => {        // 10.96l: a click anywhere outside the details (and not on a task) closes them
-    if (S.sel && !k.target.closest('#right, .ev, .chip, .dlg, .menu, .cm-pop, .scrim, .rawghost, .left')) select(null);
+  if (ONLY) document.addEventListener('pointerdown', (k) => {        // 10.96l: a click anywhere outside the details (and not on a task) closes them
+    if (S.sel && !k.target.closest('#right, .ev, .chip, .dlg, .menu, .cm-pop, .scrim, .rawghost, .left')) {
+      select(null);
+      if (k.target.closest('#grid')) { k.stopPropagation(); k.preventDefault(); S.eatClick = true; setTimeout(() => { S.eatClick = false; }, 600); }   // that click only closes — no new task box
+    }
   }, true);
+  if (ONLY) document.addEventListener('click', (k) => { if (S.eatClick && k.target.closest('#grid')) { k.stopPropagation(); k.preventDefault(); S.eatClick = false; } }, true);
   async function renderRight() {
     const R = $('#right'); R.classList.toggle('hide', !S.right);
     const e = EV.find(x => x.id === S.sel);
