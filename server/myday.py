@@ -339,6 +339,36 @@ def roll_repeats(c, t0=None):
     return n
 
 
+CARRY_HOUR = 4                  # a day ends at 4 AM here: a task done after midnight still counts for the evening before
+CARRY_BACK = 3                  # only tasks this many days old move by themselves; an older pile waits for his own decision
+
+
+def carry_skipped(c, at=None):
+    """10.98 (asked 27 Dec 2026): a task he did not do does not stay behind — after 4 AM it moves to the new day by itself, same time.
+    A repeating task that already has its next copy, or a task whose twin (same title) is already open on the new day, is closed
+    instead, so nothing shows up twice. Check-ins and habits are not touched (they belong to their day). → how many moved"""
+    at = at or now(); t = at.date()
+    if at.hour < CARRY_HOUR: return 0
+    t0, lo = iso(t), iso(t - timedelta(days=CARRY_BACK)); mode = setting(c, 'repeat_past') or 'done'; moved = closed = 0
+    rows = c.execute("SELECT id FROM tasks WHERE done_at IS NULL AND day IS NOT NULL AND day < ? AND day >= ? "
+                     "AND COALESCE(status,'') NOT IN ('cancelled', 'missed') ORDER BY day DESC, id", (t0, lo)).fetchall()
+    for (tid,) in rows:
+        x = task(c, tid)
+        if not x: continue
+        if x['repeat'] and rep_on(c, x):
+            if not x['next_id']: continue                          # roll_repeats makes the next copy and closes this day
+            if mode == 'missed': c.execute("UPDATE tasks SET status='missed', auto=1, updated=? WHERE id=?", (stamp(), tid))
+            else: c.execute('UPDATE tasks SET done_at=?, auto=1, updated=? WHERE id=?', (x['day'] + 'T' + (x['time'] or '23:59') + ':00', stamp(), tid))
+            closed += 1; continue
+        if c.execute("SELECT 1 FROM tasks WHERE id<>? AND lower(trim(title))=lower(trim(?)) AND done_at IS NULL AND day=? "
+                     "AND COALESCE(status,'') NOT IN ('cancelled', 'missed') LIMIT 1", (tid, x['title'], t0)).fetchone():
+            c.execute("UPDATE tasks SET status='missed', auto=1, updated=? WHERE id=?", (stamp(), tid)); closed += 1; continue
+        early = bool(x['time']) and x['time'] < f'{CARRY_HOUR:02d}:00'      # planned for 1 AM: today's 1 AM is already over → tonight's
+        c.execute('UPDATE tasks SET day=?, updated=? WHERE id=?', (iso(t + timedelta(days=1)) if early else t0, stamp(), tid)); moved += 1
+    if moved or closed: c.commit()
+    return moved
+
+
 def complete(c, tid, on=True):
     t = task(c, tid)
     if not t: return None
@@ -850,7 +880,7 @@ def today_summary(c):
     hs = [h for h in habits(c, 'build') if due_on(h, today())]
     logs = {x['habit_id']: x['state'] for x in c.execute('SELECT habit_id, state FROM habit_log WHERE day=?', (t0,))}
     done_tasks = sum(1 for t in b['done'] if (t['done_at'] or '')[:10] == t0)
-    total = len(b['today']) + len(b['overdue']) + done_tasks + len(hs)
+    total = len(b['today']) + done_tasks + len(hs)                  # 10.98: only today — older open tasks are not counted as "left today"
     done = done_tasks + sum(1 for h in hs if logs.get(h['id']) == 'done')
     return {'total': total, 'done': done, 'tasks': b, 'habits': len(hs), 'habits_done': sum(1 for h in hs if logs.get(h['id']) == 'done')}
 
@@ -895,7 +925,7 @@ def due_reminders(c, at=None, window=15):
     if m:
         s = today_summary(c); q = quote_of_day(c)
         fire(f"morning:{iso(t)}", m, 'Good morning — your day',
-             f"{len(s['tasks']['today'])} tasks today, {len(s['tasks']['overdue'])} overdue, {s['habits']} habits" + (f"\n“{q['text']}”" if q else ''), 'morning', None)
+             f"{len(s['tasks']['today'])} tasks today, {s['habits']} habits" + (f"\n“{q['text']}”" if q else ''), 'morning', None)
     m = hhmm(setting(c, 'memory_time'))
     if m:
         jm = None                                                   # 10.75: Memory of the day comes from your old journal notes (the PC picks it)

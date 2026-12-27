@@ -18,7 +18,7 @@ def _today_part():
     def go(c):
         d = tracker.home(c, {})
         t = M.today(); b = M.task_buckets(c)
-        d['overdue'] = [dict(id=x['id'], title=x['title'], day=x['day']) for x in b['overdue'][:8]]
+        d['overdue'] = [dict(id=x['id'], title=x['title'], day=x['day']) for x in b['overdue'][:99]]
         # the last 7 days: how much of each day got done (tasks + check-ins) — a small strip, like closing rings
         strip = []
         for i in range(6, -1, -1):

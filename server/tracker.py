@@ -575,6 +575,10 @@ def tick():
     def go(c):
         try: M.ensure_recent_nights(c, at)                          # every night is written from your usual times, the morning after
         except Exception: pass
+        try:                                                        # 10.98: skipped tasks move to the new day by themselves (after 4 AM)
+            M.roll_repeats(c); n = M.carry_skipped(c, at)
+            if n: print('tasks carried to today:', n, flush=True)
+        except Exception: import logging; logging.exception('Tracker: carrying skipped tasks')
         for key, title, body, kind, ref in M.due_reminders(c, at, 15):
             M.mark_sent(c, key); items.append((title, body, kind, ref))
         try:

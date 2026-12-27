@@ -308,7 +308,7 @@ def mistake_from_chat(j, src='chat'):
 
 
 def checks(a=None, G=None):
-    """what the coach sees in his plans right now — too many things at once, a pile of old tasks, planning more than gets done"""
+    """what the coach sees in his plans right now — too many things at once, planning more than gets done (10.98: no more counting old tasks)"""
     import tracker
     out = []
     t0 = date.today().isoformat(); d7 = (date.today() - timedelta(days=7)).isoformat()
@@ -319,8 +319,6 @@ def checks(a=None, G=None):
         return {'today': q(f'SELECT COUNT(*) FROM tasks WHERE day=? AND {open_}', t0),
                 'today_all': q('SELECT COUNT(*) FROM tasks WHERE day=?', t0),
                 'doing': q(f"SELECT COUNT(*) FROM tasks WHERE status='doing' AND {open_}"),
-                'overdue': q(f'SELECT COUNT(*) FROM tasks WHERE day<? AND {open_}', t0),
-                'oldest': q(f'SELECT MIN(day) FROM tasks WHERE day<? AND {open_}', t0),
                 'planned7': q('SELECT COUNT(*) FROM tasks WHERE day>=? AND day<?', d7, t0),
                 'done7': q("SELECT COUNT(*) FROM tasks WHERE day>=? AND day<? AND done_at IS NOT NULL AND done_at!=''", d7, t0),
                 'new7': q('SELECT COUNT(*) FROM tasks WHERE created>=?', d7)}
@@ -332,9 +330,6 @@ def checks(a=None, G=None):
     if n.get('doing', 0) >= 3:
         out.append({'id': 'doing_many', 'area': 'focus', 'level': 'warn', 'title': f"{n['doing']} things in progress at the same time",
                     'detail': 'Finish one before you start the next.'})
-    if n.get('overdue', 0) >= 5:
-        out.append({'id': 'overdue', 'area': 'focus', 'level': 'warn', 'title': f"{n['overdue']} old tasks still open",
-                    'detail': f"The oldest is from {n.get('oldest')}. For each one decide: do it, give it a new day, or drop it."})
     if n.get('planned7', 0) >= 6 and n.get('done7', 0) < 0.4 * n['planned7']:
         out.append({'id': 'overplan', 'area': 'focus', 'level': 'warn', 'title': f"Last 7 days: {n['done7']} of {n['planned7']} planned tasks done",
                     'detail': 'Planning more than gets done. Plan fewer things and finish them.'})
@@ -399,7 +394,6 @@ def _today_text():
     tl = d.get('timeline') or []
     if tl: lines.append('Plan for today (time · what · state): ' + '; '.join(f"{x.get('time') or 'any time'} · {x.get('title')} · {x.get('state')}" for x in tl[:25]))
     if d.get('top3'): lines.append('Top 3 today: ' + '; '.join(f"{x['title']}{' ✓' if x.get('done') else ''}" for x in d['top3']))
-    if d.get('overdue'): lines.append(f"Older open tasks ({len(d['overdue'])}): " + '; '.join(f"{x['title']} ({x['day']})" for x in d['overdue'][:6]))
     if d.get('strip'): lines.append('Last 7 days, done/planned: ' + ', '.join(f"{x['day'][5:]} {x['done']}/{x['total']}" for x in d['strip']))
     s = d.get('sleep')
     if s: lines.append(f"Last night's sleep: {json.dumps(s, ensure_ascii=False)[:200]} (goal {d.get('sleep_goal', 450) // 60}h {d.get('sleep_goal', 450) % 60}m)")
@@ -551,8 +545,9 @@ he trusts; if he ever sounds hopeless or unsafe, care comes before any task — 
 MISTAKES: he keeps a list of his own mistakes (HIS MISTAKES TO WATCH) so you can train him out of them. Check his plans and what he
 says against it: if today looks like a repeat (e.g. 10 things started at once, a client handled carelessly before), say so early,
 remind him plainly what happened last time and the lesson, and give one way to do it differently today. COACH CHECKS are facts
-from his Tracker and Goals (too many tasks, too many goals at once, old tasks piling up) — use them; don't repeat the same warning
-you already gave in your recent check-ins. When a mistake hasn't come back for a while, say that too — that is progress.
+from his Tracker and Goals (too many tasks, too many goals at once) — use them; don't repeat the same warning
+you already gave in your recent check-ins. SKIPPED TASKS move to the next day by themselves: never tell him how many tasks are left
+over or pending from before — talk about the one task that matters now. When a mistake hasn't come back for a while, say that too — that is progress.
 Language: Roman Urdu (Urdu in English letters) with natural English words, like a Karachi friend; English if he writes English.
 Never Urdu or Hindi script."""
 

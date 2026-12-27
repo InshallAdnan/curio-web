@@ -511,11 +511,12 @@ def _tracker_context(q, extra=''):
         if 'tasks' in want:
             ts = M.tasks(c, cancelled=True); iso = M.iso
             td = [x for x in ts if x['day'] == iso(t)]; tm = [x for x in ts if x['day'] == iso(t + timedelta(days=1))]
-            od = [x for x in ts if x['day'] and x['day'] < iso(t) and not x['done_at']]
+            od = [x for x in ts if x['day'] and x['day'] < iso(t) and not x['done_at'] and x.get('status') not in ('missed', 'cancelled')]
             fmt = lambda x: f"{(x['time'] or '').strip() or 'any time'} {x['title']} ({'done' if x['done_at'] else x.get('status') or 'open'})"
             out.append('Tasks today: ' + ('; '.join(fmt(x) for x in td) or 'none'))
             out.append('Tasks tomorrow: ' + ('; '.join(fmt(x) for x in tm) or 'none'))
-            if od: out.append(f'Overdue ({len(od)}): ' + '; '.join(f"{x['day']} {x['title']}" for x in od[:15]))
+            out.append('(A task he skips moves to the next day by itself. Never count or list leftover tasks unless he asks for them.)')
+            if od: out.append('Older open tasks — ONLY if he asks about old tasks, never bring them up yourself: ' + '; '.join(f"{x['day']} {x['title']}" for x in od[:15]))
             nod = [x['title'] for x in ts if not x['day'] and not x['done_at']]
             if nod: out.append('Tasks without a date: ' + '; '.join(nod[:12]))
         if 'habits' in want:

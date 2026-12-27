@@ -168,6 +168,25 @@ Not done
 
 Tested
 - Curio Web in Chrome: month and week views."""),
+    ('10.98', 'Skipped tasks move to the next day by themselves; the AI no longer counts leftover tasks', 'Done', """Asked on 27 Dec 2026 (23:04): a skipped task should move forward by itself in the backend (he often does it by hand), and the AI keeps reminding him that so many old tasks are left.
+
+Done (Curio Web)
+- Every morning at 4 AM, a task that was not done moves to the new day at the same time, with its reminder. 4 AM, not midnight, so a task finished late at night still counts for that evening.
+- Check-ins, namaz and habits do not move; they belong to their own day.
+- A repeating task (e.g. Office) is not copied twice: when its next copy already exists, the old day is closed, as repeating tasks already do.
+- If the same task is already open on the new day, the old one is closed instead of showing twice.
+- WhatsApp, Ask AI and the Coach no longer count or list leftover tasks unless he asks. The Coach warning "N old tasks still open" is gone.
+- "Left today" on Home and in the Tracker counts only today's tasks and check-ins, not old ones.
+
+Not done
+- Tasks more than 3 days old when this went live (24 Nov - 19 Dec, 9 tasks) were not moved. He decides on them, so they do not all land on one day.
+- The desktop app has no change; it takes the moved tasks from Curio Web.
+
+Tested
+- On a test copy with a set clock: nothing moves before 4 AM, moves once at 4 AM, moves again the next day, the reminder comes once on the new day, no doubles, done tasks stay.
+
+Not tested
+- On his real tasks (first run: 28 Dec, 4 AM), on the real WhatsApp, and on the desktop."""),
 ]
 
 

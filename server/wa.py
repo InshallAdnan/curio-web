@@ -1007,7 +1007,7 @@ Rules:
 - For a task or check-in, tap buttons (Done / Not today) come under the message — do NOT explain how to reply.
 - For a nudge with a brief, follow the brief (when / how to remind, tone). If the brief says it is not the moment now, write SKIP for that number.
 - At most one emoji, and not ⏰ every time; sometimes none.
-- Never invent facts, numbers or advice that were not given.
+- Never invent facts, numbers or advice that were not given. Never count or mention other tasks that are left over.
 Reply ONLY with the numbered lines, like:
 1. ...
 2. ..."""
