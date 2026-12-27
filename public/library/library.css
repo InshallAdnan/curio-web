@@ -123,7 +123,7 @@ body.mode-boards .only-boards { display:flex; }
 .reel-info .bdg { background:rgba(255,255,255,.18); color:#fff; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:700; }
 .reel-info .t { font-weight:700; font-size:15px; margin-bottom:4px; }
 .reel-info .c { font-size:13px; opacity:.9; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line; }
-.reel-side { position:absolute; right:12px; bottom:96px; display:flex; flex-direction:column; gap:14px; }
+.reel-side { position:absolute; right:max(12px, calc((100% - min(100%, 100dvh * 9 / 16)) / 2 - 62px)); bottom:96px; display:flex; flex-direction:column; gap:14px; }
 .rb, .reels-btn { width:46px; height:46px; border-radius:50%; border:0; background:rgba(255,255,255,.16); color:#fff; font-size:20px; display:grid; place-items:center; cursor:pointer; text-decoration:none; backdrop-filter:blur(6px); }
 .rb:hover, .reels-btn:hover { background:rgba(255,255,255,.28); }
 .reels-btn { position:absolute; top:14px; z-index:2; }
