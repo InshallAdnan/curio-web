@@ -187,6 +187,19 @@ Tested
 
 Not tested
 - On his real tasks (first run: 28 Dec, 4 AM), on the real WhatsApp, and on the desktop."""),
+    ('10.98', 'Moodboard on the web: Reels view, faster videos', 'Done', """Asked on 27 Dec 2026 (23:29): Instagram and Facebook videos are online now but take very long to load, and the web Moodboard does not feel like reels.
+
+Done (Curio Web › Moodboard / My Boards)
+- Reels: tap a video save (or "▶ Reels" at the top) → full screen, one video at a time, swipe / scroll up and down (or ↑ ↓ keys). The one on screen plays by itself (loops), the others stop; tap to pause; 🔊 / 🔇; creator, title and caption on the video; ↗ opens the original post; ⓘ opens the details (boards, note).
+- Faster: videos now load straight from Cloudflare R2 with a signed link (no stop at Curio Web for every piece); while you watch one, the next one starts loading; videos far away are let go.
+- The grid no longer loads every video at once: a save with a picture shows the picture; a video-only save loads only when it scrolls into view.
+- Desktop 10.87f: "Upload this online" now shows on Moodboard collections (it never showed — the file list was read wrongly).
+
+Not done
+- Smaller copies of big videos before upload (a 30 MB Facebook video is still 30 MB) — a next step for the desktop upload.
+
+Tested
+- Curio Web in Chrome (see chat)."""),
 ]
 
 

@@ -46,7 +46,25 @@ def items(a):
         sql += ' AND (i.title LIKE ? OR i.caption LIKE ? OR i.category LIKE ? OR i.author LIKE ? OR i.note LIKE ?)'; args += [f'%{q}%'] * 5
     sql += ' ORDER BY i.added DESC LIMIT ? OFFSET ?'; args += [min(int(a.get('limit') or 120), 400), int(a.get('offset') or 0)]
     rows = [_row(d) for d in _db([(sql, args)])[0].dicts()]
+    _direct(rows)
     return rows
+
+
+def _direct(rows):
+    """10.98: videos on R2 get a direct, signed link (the browser goes straight to the file — no stop at Curio Web)"""
+    try:
+        import r2
+        if not r2.on(): return
+        ids = sorted({m.get('file') for r in rows for m in (r.get('media') or []) if isinstance(m, dict) and m.get('file')})
+        keys = {}
+        for i in range(0, len(ids), 200):
+            part = ids[i:i + 200]
+            res = _db([(f"SELECT id, r2 FROM files WHERE r2 IS NOT NULL AND id IN ({','.join('?' * len(part))})", part)])[0]
+            keys.update({d['id']: d['r2'] for d in res.dicts()})
+        for r in rows:
+            for m in r.get('media') or []:
+                if isinstance(m, dict) and keys.get(m.get('file')): m['src'] = r2.read_url(keys[m['file']])
+    except Exception as e: print('lib direct links', str(e)[:160], flush=True)
 
 
 def facets(a=None):

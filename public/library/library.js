@@ -52,6 +52,7 @@
     const grid = h('div', { class: 'grid', id: 'grid' });
     const main = h('div', { class: 'main' },
       h('div', { class: 'head' }, h('h1', {}, title), h('span', { class: 'stat' }, `${FACETS.total} saves on the web · ${mb(FACETS.bytes || 0)}`),
+        h('button', { class: 'btn reels-open', onclick: () => { const f = ITEMS.find(movOf); f ? reels(f) : toast('No videos here yet — send a collection online from the desktop.'); } }, '▶ Reels'),
         h('button', { class: 'btn', onclick: addDialog }, '+ Add'), h('button', { class: 'btn primary', onclick: importDialog }, 'Import from desktop')),
       FACETS.total ? h('div', { class: 'tools' }, search, chips, FACETS.categories.length ? cat : null) : null,
       grid, h('div', { class: 'more', id: 'more' }));
@@ -78,16 +79,68 @@
   }
 
   const isMov = (f) => /\.(mp4|mov|webm|m4v|mkv)$/i.test(f || '');      // 10.52: a full video (sent online from the desktop, on R2)
+  const vsrc = (x) => x.src || fileUrl(x.file);                      // 10.98: straight to R2 when the server gave a signed link
+  const movOf = (it) => (it.media || []).find(x => isMov(x.file));
+  let LAZY = null;
+  function lazyVideo(v) {                                            // a grid video loads only when it scrolls into view
+    if (!('IntersectionObserver' in window)) { v.src = v.dataset.src; return v; }
+    LAZY = LAZY || new IntersectionObserver((es) => es.forEach(e => { if (e.isIntersecting) { const t = e.target; t.src = t.dataset.src; LAZY.unobserve(t); } }), { rootMargin: '300px' });
+    LAZY.observe(v); return v;
+  }
   function tile(it) {
-    const m = it.media || [], first = m[0];
+    const m = it.media || [];
+    const pic = m.find(x => !isMov(x.file)), mov = movOf(it), first = pic || m[0];
     const vid = m.some(x => x.kind === 'video');
-    const img = first ? (isMov(first.file) ? h('video', { src: fileUrl(first.file) + '#t=0.5', muted: true, playsinline: true, preload: 'metadata', style: 'width:100%;display:block' })
-      : h('img', { src: fileUrl(first.file) + '?w=480', loading: 'lazy', decoding: 'async', alt: '', style: first.w && first.h ? `aspect-ratio:${first.w}/${first.h}` : null }))
-      : h('div', { class: 'noimg' }, it.title || it.url || 'No picture');
+    const img = pic ? h('img', { src: fileUrl(pic.file) + '?w=480', loading: 'lazy', decoding: 'async', alt: '', style: pic.w && pic.h ? `aspect-ratio:${pic.w}/${pic.h}` : null })
+      : mov ? lazyVideo(h('video', { 'data-src': vsrc(mov) + '#t=0.5', muted: true, playsinline: true, preload: 'metadata', style: 'width:100%;display:block;aspect-ratio:9/16;object-fit:cover;background:#111' }))
+      : first ? h('img', { src: fileUrl(first.file) + '?w=480', loading: 'lazy', alt: '' }) : h('div', { class: 'noimg' }, it.title || it.url || 'No picture');
     const p = PL[it.platform] || [it.platform];
-    return h('div', { class: 'tile', onclick: () => viewer(it) }, img,
+    return h('div', { class: 'tile', onclick: () => (mov ? reels(it) : viewer(it)) }, img,
       h('div', { class: 'badges' }, h('span', { class: 'bdg' }, p[0]), vid ? h('span', { class: 'bdg r' }, '▶') : m.length > 1 ? h('span', { class: 'bdg r' }, '1/' + m.length) : null),
       (it.title || it.author) ? h('div', { class: 'cap' }, it.title ? h('b', {}, it.title) : null, h('small', {}, [it.author, it.category].filter(Boolean).join(' · '))) : null);
+  }
+
+  // ── 10.98: Reels — full-screen, swipe up/down, plays the one you are on ──
+  function reels(start) {
+    const list = ITEMS.filter(movOf); if (!list.length) return;
+    let at = Math.max(0, list.indexOf(start)); let muted = false;
+    const feed = h('div', { class: 'reels-feed' });
+    const slides = list.map((it, i) => {
+      const mv = movOf(it), p = PL[it.platform] || [it.platform];
+      const v = h('video', { 'data-src': vsrc(mv), playsinline: true, loop: true, preload: 'none', 'webkit-playsinline': 'true' });
+      v.addEventListener('click', () => { v.paused ? v.play().catch(() => {}) : v.pause(); });
+      const spin = h('div', { class: 'reel-spin' });
+      v.addEventListener('waiting', () => spin.classList.add('on')); v.addEventListener('playing', () => spin.classList.remove('on')); v.addEventListener('canplay', () => spin.classList.remove('on'));
+      const bar = h('div', { class: 'reel-bar' }, h('i'));
+      v.addEventListener('timeupdate', () => { if (v.duration) bar.firstChild.style.width = (v.currentTime / v.duration * 100) + '%'; });
+      return h('section', { class: 'reel', 'data-i': i }, v, spin, bar,
+        h('div', { class: 'reel-info' }, h('div', { class: 'who' }, h('span', { class: 'bdg' }, p[0]), it.author ? h('b', {}, it.author) : null),
+          it.title && it.title !== it.caption ? h('div', { class: 't' }, it.title) : null,
+          it.caption ? h('div', { class: 'c' }, it.caption) : null),
+        h('div', { class: 'reel-side' },
+          it.url ? h('a', { class: 'rb', href: it.url, target: '_blank', rel: 'noopener noreferrer', title: 'Open original' }, '↗') : null,
+          h('button', { class: 'rb', title: 'Details, boards, note', onclick: () => { pauseAll(); viewer(it); } }, 'ⓘ')));
+    });
+    feed.append(...slides);
+    const vids = () => slides.map(s => s.querySelector('video'));
+    function pauseAll() { vids().forEach(v => v.pause()); }
+    function load(i) { const s = slides[i]; if (!s) return; const v = s.querySelector('video'); if (!v.src) { v.src = v.dataset.src; v.preload = 'auto'; } }
+    function play(i) {
+      at = i; vids().forEach((v, j) => { if (j !== i) { v.pause(); if (Math.abs(j - i) > 2 && v.src) { v.removeAttribute('src'); v.load(); } } });
+      load(i); load(i + 1);                                             // the next one starts loading while you watch this one
+      const v = slides[i].querySelector('video'); v.muted = muted; v.play().catch(() => { v.muted = true; muted = true; mute.textContent = '🔇'; v.play().catch(() => {}); });
+    }
+    const io = new IntersectionObserver((es) => es.forEach(e => { if (e.isIntersecting && e.intersectionRatio > 0.6) play(+e.target.dataset.i); }), { root: feed, threshold: [0.6] });
+    slides.forEach(s => io.observe(s));
+    const mute = h('button', { class: 'reels-btn mute', onclick: () => { muted = !muted; mute.textContent = muted ? '🔇' : '🔊'; const v = slides[at].querySelector('video'); v.muted = muted; } }, '🔊');
+    const ov = h('div', { class: 'reels' }, feed, h('button', { class: 'reels-btn x', onclick: () => close(), title: 'Close (Esc)' }, '×'), mute,
+      h('div', { class: 'reels-count' }));
+    const key = (e) => { if (document.querySelector('.ov')) return; if (e.key === 'Escape') close(); if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); go(at + 1); } if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); go(at - 1); } if (e.key === ' ') { e.preventDefault(); const v = slides[at].querySelector('video'); v.paused ? v.play() : v.pause(); } };
+    function go(i) { if (slides[i]) slides[i].scrollIntoView({ behavior: 'smooth' }); }
+    function close() { io.disconnect(); pauseAll(); vids().forEach(v => { v.removeAttribute('src'); v.load(); }); ov.remove(); document.removeEventListener('keydown', key); document.body.style.overflow = ''; }
+    document.addEventListener('keydown', key); document.body.style.overflow = 'hidden';
+    document.body.append(ov);
+    slides[at].scrollIntoView(); load(at); setTimeout(() => play(at), 50);
   }
 
   // ── viewer ──
@@ -96,7 +149,7 @@
     const imgBox = h('div', { class: 'vmedia' });
     const show = () => {
       const cur = m[i];
-      imgBox.replaceChildren(...[cur ? (isMov(cur.file) ? h('video', { src: fileUrl(cur.file), controls: true, playsinline: true, autoplay: true, style: 'max-width:100%;max-height:80vh' })
+      imgBox.replaceChildren(...[cur ? (isMov(cur.file) ? h('video', { src: vsrc(cur), controls: true, playsinline: true, autoplay: true, style: 'max-width:100%;max-height:80vh' })
         : h('img', { src: fileUrl(cur.file), alt: '' })) : h('div', { style: 'color:#aaa;padding:40px' }, 'No picture for this save.'),
         m.length > 1 ? [h('button', { class: 'nav l', onclick: () => { i = (i - 1 + m.length) % m.length; show(); } }, '‹'), h('button', { class: 'nav r', onclick: () => { i = (i + 1) % m.length; show(); } }, '›'),
           h('span', { class: 'count' }, `${i + 1} / ${m.length}`)] : null,

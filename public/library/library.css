@@ -110,3 +110,26 @@ body.mode-boards .only-boards { display:flex; }
   .ov { padding:0; }
   .viewer, .dlg { border-radius:0; max-height:100vh; height:100%; }
 }
+
+/* ── 10.98: Reels ── */
+.reels { position:fixed; inset:0; z-index:200; background:#000; }
+.reels-feed { position:absolute; inset:0; overflow-y:auto; scroll-snap-type:y mandatory; overscroll-behavior:contain; scrollbar-width:none; }
+.reels-feed::-webkit-scrollbar { display:none; }
+.reel { position:relative; height:100vh; height:100dvh; scroll-snap-align:start; scroll-snap-stop:always; display:grid; place-items:center; overflow:hidden; }
+.reel video { height:100%; width:100%; max-width:min(100vw, calc(100dvh * 9 / 16)); object-fit:contain; background:#000; cursor:pointer; }
+@media (max-width: 700px) { .reel video { max-width:100vw; object-fit:cover; } }
+.reel-info { position:absolute; left:0; right:64px; bottom:0; padding:60px 16px 22px; color:#fff; background:linear-gradient(transparent, rgba(0,0,0,.75)); pointer-events:none; max-width:min(100vw, calc(100dvh * 9 / 16)); margin:0 auto; }
+.reel-info .who { display:flex; gap:8px; align-items:center; font-size:14px; margin-bottom:6px; }
+.reel-info .bdg { background:rgba(255,255,255,.18); color:#fff; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:700; }
+.reel-info .t { font-weight:700; font-size:15px; margin-bottom:4px; }
+.reel-info .c { font-size:13px; opacity:.9; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line; }
+.reel-side { position:absolute; right:12px; bottom:96px; display:flex; flex-direction:column; gap:14px; }
+.rb, .reels-btn { width:46px; height:46px; border-radius:50%; border:0; background:rgba(255,255,255,.16); color:#fff; font-size:20px; display:grid; place-items:center; cursor:pointer; text-decoration:none; backdrop-filter:blur(6px); }
+.rb:hover, .reels-btn:hover { background:rgba(255,255,255,.28); }
+.reels-btn { position:absolute; top:14px; z-index:2; }
+.reels-btn.x { right:14px; font-size:28px; } .reels-btn.mute { right:70px; font-size:18px; }
+.reel-bar { position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.2); }
+.reel-bar i { display:block; height:100%; width:0; background:#fff; }
+.reel-spin { position:absolute; width:42px; height:42px; border-radius:50%; border:3px solid rgba(255,255,255,.25); border-top-color:#fff; animation:rspin .8s linear infinite; opacity:0; pointer-events:none; }
+.reel-spin.on { opacity:1; }
+@keyframes rspin { to { transform:rotate(360deg); } }
