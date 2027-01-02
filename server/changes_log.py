@@ -214,6 +214,24 @@ Not done
 Tested
 - The new file check on sample saves (paths, (path, kind) pairs, dicts, the media list, none). The zip opens and has all 103 files.
 - Not tested: running UPDATE.bat on the office PC (the PC was not connected)."""),
+    ('10.88', "Desktop 10.88: Curio's browser runs the Instagram / Pinterest scans; no Ask AI button on Home", 'Done', """Asked on 2 Jan 2027 (13:50-19:44): the built-in browser is not useful: logins must stay, downloads must use the same browser in their own tab while he works in his own tab, the middle line must be draggable; remove the orange AI button everywhere; replace the old version with the new one on the home PC.
+
+Done (desktop 10.88, home PC)
+- Home: the orange "Ask AI" button next to the search box is gone (the floating one went in 10.87e).
+- Curio's browser (right side, Ctrl+Shift+B): Instagram and Pinterest scans and downloads now run in a "Scan" tab there, with the same sign-in as your own tabs. No separate browser window any more.
+- The Scan tab keeps working while you use your own tab or close the browser pane, and it does not pull you away from the tab you are using. If you are not signed in yet, it shows itself so you can sign in there once.
+- The middle line is wider, lights up when you point at it, and can be dragged; the width is remembered.
+- Office PC: one zip, Curio-10.88-Update.zip, takes any Curio from 10.48 (office 10.68 too) to 10.88, with backup and ROLLBACK.bat.
+
+Not done
+- Offline collection editing with a Run button (move / remove saves, then apply to Instagram / Pinterest / Facebook) - next.
+- Facebook, LinkedIn, X and Behance already used this browser; YouTube still uses real Chrome (Google blocks sign-in in built-in browsers).
+- The first Instagram / Pinterest scan needs one sign-in inside Curio's browser (the old separate window had its own sign-in).
+
+Tested
+- The new browser parts in an offscreen Qt test: page links, picture size, click by exact text, a request sent with the page's sign-in cookie, the Scan tab stays 'visible' to the site after switching tabs and after closing the pane, no focus steal.
+- The office update on a copy of the home PC's 10.87f app: "HO GAYA - Curio 10.88".
+- Not tested: real Instagram / Pinterest scans, the look after restarting Curio, the office PC."""),
 ]
 
 
