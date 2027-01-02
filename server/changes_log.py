@@ -200,6 +200,20 @@ Not done
 
 Tested
 - Curio Web in Chrome (see chat)."""),
+    ('10.87f-kit', 'Office PC update kit brought up to date (desktop 10.87f)', 'Done', """Asked on 2 Jan 2027 (13:50-13:58): the office PC still runs Curio 10.68 (title bar), so the floating orange AI button still shows there; bring the office version fully up to date.
+
+Done
+- The one update zip (Curio-10.87-Update.zip, same file for both PCs) now also carries the 10.87f fix: Moodboard collections show "Upload this online" again.
+- It takes any Curio from 10.48 to 10.87 in one go (office 10.68 included), with backup, ROLLBACK.bat and the "UPDATE RUKA" check. It already carries: no floating Ask AI button, the My Diary fix, Morrow full width.
+
+Not done
+- The orange "Ask AI" button on the Home page (next to the search box) is still there; it needs the app's main file, which needs the PC connected.
+- The built-in browser rework (tabs, saved logins, downloads in their own tab, drag to resize) and the offline collection editor with Run: not started, the PC was not connected.
+- The home PC already has 10.87f; its cloud_upload.py may differ in wording from the kit's copy (same fix).
+
+Tested
+- The new file check on sample saves (paths, (path, kind) pairs, dicts, the media list, none). The zip opens and has all 103 files.
+- Not tested: running UPDATE.bat on the office PC (the PC was not connected)."""),
 ]
 
 
